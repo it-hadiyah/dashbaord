@@ -17,7 +17,9 @@ const AI = require('./lib/ai');
 const IND = require('./lib/indicators');
 
 const PORT = process.env.PORT || 3000;
-const HOST = process.env.HOST || '0.0.0.0';
+// RB_NO_LOGIN=1: single-user local mode — no login screen, every request acts as the local admin, and the server binds to 127.0.0.1 only.
+const NO_LOGIN = process.env.RB_NO_LOGIN === '1';
+const HOST = NO_LOGIN ? '127.0.0.1' : (process.env.HOST || '0.0.0.0');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const REPORTS_DIR = process.env.RB_REPORTS || path.join(__dirname, 'reports');
 const MAX_BODY = 24 * 1024 * 1024;
@@ -394,7 +396,7 @@ const ctVisible = (t, user) => t.owner === user.username || t.shared || user.rol
 /* ---------- الجلسات والمصادقة ---------- */
 const parseCookies = (req) => Object.fromEntries(String(req.headers.cookie || '').split(';').map((c) => { const i = c.indexOf('='); return i < 0 ? [] : [c.slice(0, i).trim(), decodeURIComponent(c.slice(i + 1).trim())]; }).filter((x) => x.length));
 const tokenOf = (req) => parseCookies(req).rb_sid || '';
-const userOf = (req) => auth.sessionUser(tokenOf(req));
+const userOf = (req) => auth.sessionUser(tokenOf(req)) || (NO_LOGIN ? auth.localAdmin() : null);
 const clientIp = (req) => (cfgm.get().auth.trustProxy ? String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() : '') || req.socket.remoteAddress || '';
 const cookie = (token, maxAge) => `rb_sid=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${cfgm.get().auth.secureCookie ? '; Secure' : ''}`;
 const sameOrigin = (req) => { const o = req.headers.origin; if (!o) return true; try { return new URL(o).host === req.headers.host; } catch (e) { return false; } };
