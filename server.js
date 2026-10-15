@@ -17,8 +17,8 @@ const AI = require('./lib/ai');
 const IND = require('./lib/indicators');
 
 const PORT = process.env.PORT || 3000;
-// RB_NO_LOGIN=1: single-user local mode — no login screen, every request acts as the local admin, and the server binds to 127.0.0.1 only.
-const NO_LOGIN = process.env.RB_NO_LOGIN === '1';
+// RB_NO_LOGIN=1 or a data/no-login file (data/ is gitignored, so only this PC): single-user local mode — no login screen, every request acts as the local admin, and the server binds to 127.0.0.1 only.
+const NO_LOGIN = process.env.RB_NO_LOGIN === '1' || fs.existsSync(path.join(process.env.RB_DATA || path.join(__dirname, 'data'), 'no-login'));
 const HOST = NO_LOGIN ? '127.0.0.1' : (process.env.HOST || '0.0.0.0');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const REPORTS_DIR = process.env.RB_REPORTS || path.join(__dirname, 'reports');
