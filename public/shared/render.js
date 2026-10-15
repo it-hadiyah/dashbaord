@@ -6,7 +6,6 @@
 })(typeof self !== 'undefined' ? self : this, function (T, C) {
   'use strict';
 
-  const SERIES = ['#1f7a5c', '#3cc79a', '#145a43', '#e0b04a', '#d96c4f', '#7d93a8'];
   const ALLOWED = new Set(['p', 'br', 'strong', 'em', 'u', 'ul', 'ol', 'li', 'h3', 'h4', 'blockquote']);
   const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
 
@@ -353,7 +352,8 @@
     function rootAttrs() {
       const p = T.PALETTES[report.palette] || T.PALETTES.green;
       const t = T.byId(report.template);
-      return { style: `--a:${p.a};--d:${p.d};--s:${p.s};--x:${p.x}`, cls: `rpt h-${t.head} m-${['narrow', 'normal', 'wide'].includes(opts.margins) ? opts.margins : 'normal'}${opts.arabicDigits ? ' ad' : ''}`, title: `${report.title || 'تقرير'}${report.date ? ' - ' + report.date : ''}` };
+      // ألوان الرسوم من series في اللوحة (--c0..--c5) وإلا فالألوان الافتراضية في report.css؛ identity يفعّل الهوية الرسمية
+      return { style: `--a:${p.a};--d:${p.d};--s:${p.s};--x:${p.x}${(p.series || []).map((c, i) => `;--c${i}:${c}`).join('')}`, cls: `rpt h-${t.head}${t.identity ? ' idn' : ''} m-${['narrow', 'normal', 'wide'].includes(opts.margins) ? opts.margins : 'normal'}${opts.arabicDigits ? ' ad' : ''}`, title: `${report.title || 'تقرير'}${report.date ? ' - ' + report.date : ''}` };
     }
     return { source, rootAttrs, E, body, logoHtml, patternHtml, sourceNote };
   }
