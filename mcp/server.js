@@ -39,6 +39,7 @@ Section content by type:
 - gantt: { items: [{ name, start "YYYY-MM-DD", end "YYYY-MM-DD", progress "0-100", owner }] }
 - compare: { labels: { prev, curr }, rows: [{ label, prev, curr, unit, better: up|down }], chart: bool, summary: bool, decimals: 0|1|2 }
 - callout: { tone: info|success|warn, text }
+- echart: { option: STRING holding a JSON ECharts option (data inline, no functions, max 300KB; use string templates like "{b}: {c}" for labels), height: px e.g. "360" } — for charts the built-in kinds can't show (sankey, treemap, calendar heatmap, sunburst…). Do NOT set colours: the report theme (Hadiyah identity) colours it. Invalid JSON is rejected.
 - calc: { style: table|cards, rows: [{ key "A".."Z", label, kind: input|calc, value, unit, fmt: number|percent, op, args: ["A","B"], formula }] }
 - image: { src: data:image/... URL, caption, fit: contain|cover, height }
 - pagebreak: {}

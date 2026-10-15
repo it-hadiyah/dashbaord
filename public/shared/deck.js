@@ -15,7 +15,7 @@
     closing: { name: 'ختام', bg: 'brand' },
   };
   const BGS = { light: 'أبيض', tint: 'فاتح ملوّن', dark: 'داكن', brand: 'هوية الجمعية' };
-  const BLOCK_TYPES = ['kpi', 'chart', 'table', 'compare', 'calc', 'progress', 'timeline', 'gantt', 'image', 'callout'];
+  const BLOCK_TYPES = ['kpi', 'chart', 'echart', 'table', 'compare', 'calc', 'progress', 'timeline', 'gantt', 'image', 'callout'];
   const uid = T.uid;
   const esc = R.escRaw;
 

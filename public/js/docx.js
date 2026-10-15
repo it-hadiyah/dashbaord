@@ -31,7 +31,7 @@ function zip(files, mime) {
   end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true); end.setUint32(12, cdSize, true); end.setUint32(16, offset, true);
   return new Blob([...parts, ...central, new Uint8Array(end.buffer)], { type: mime || 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
 }
-export { zip, chartCss, loadImg, toPng };
+export { zip, chartCss, loadImg, toPng, echartPng };
 
 /* ---------- أدوات XML ---------- */
 const xe = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
@@ -166,6 +166,19 @@ function chartCss(ctx) {
   const A = '#' + ctx.a, X = '#' + ctx.x, D = '#' + ctx.d;
   return `text{font-family:Tahoma,Arial,sans-serif}.gl{stroke:#e3e8ee}.ax{stroke:#b8c2cd;stroke-width:1.2}.v{font-size:12px;font-weight:600;fill:#17212c}.l{font-size:12px;fill:#4a5968}.big{font-size:26px;font-weight:700;fill:#17212c}.bar.s0{fill:${A}}.bar.s1{fill:#9db8b2}.area.s0{fill:${X};opacity:.28}.ln.s0{fill:none;stroke:${A};stroke-width:3;stroke-linejoin:round}.dot.s0{fill:#fff;stroke:${A};stroke-width:3}.gg-bg{fill:none;stroke:#e3e8ee;stroke-width:18;stroke-linecap:round}.gg-fg{fill:none;stroke:${A};stroke-width:18;stroke-linecap:round}.rd-grid{fill:none;stroke:#dbe2ea}.rd-area{fill:${X};fill-opacity:.35;stroke:${A};stroke-width:2.5}.rd-dot{fill:#fff;stroke:${A};stroke-width:2.5}.fn{fill:${A}}.fnv{font-size:13px;font-weight:700;fill:#fff}.mut{fill:#8393a4}.wf-tot{fill:${A}}.wf-up{fill:${X}}.wf-dn{fill:#d96c4f}.wf-c{stroke:#9aa8b6;stroke-dasharray:3 3}.arc.s0{stroke:${A}}.arc.s1{stroke:${X}}.arc.s2{stroke:${D}}.arc.s3{stroke:#e0b04a}.arc.s4{stroke:#d96c4f}.arc.s5{stroke:#7d93a8}`;
 }
+// قسم ECharts: SVG من render.js (فيه xmlns وwidth/height جاهزة) → PNG بدقة مضاعفة
+async function echartPng(c, o) {
+  const r = RBR.echartSvg(c, o); if (!r.svg) return null;
+  const w = +r.svg.match(/<svg[^>]*?swidth="(d+)/)[1], h = +r.svg.match(/<svg[^>]*?sheight="(d+)/)[1];
+  const img = await loadImg('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(r.svg));
+  return { bytes: await toPng(img, w * 2, h * 2, '#ffffff'), w, h };
+}
+async function echartXml(ctx, s, report) {
+  const im = await echartPng(s.content, { width: s.width === 'half' ? 340 : 680, theme: RBR.makeRenderer(report).ecTheme(), map: ctx.map });
+  if (!im) return '';
+  const widthEmu = Math.round((s.width === 'half' ? 7.5 : 15) * 360000), heightEmu = Math.round(widthEmu * im.h / im.w);
+  return para(drawing(ctx, addMedia(ctx, im.bytes, 'png'), widthEmu, heightEmu, 'رسم بياني'), { after: 120, line: 240 });
+}
 async function chartXml(ctx, c) {
   const html = RBR.chartSvg(c, (v) => RBR.escRaw(ctx.map(String(v))));
   const m = html.match(/<svg[\s\S]*?<\/svg>/); if (!m) return '';
@@ -275,6 +288,7 @@ export async function exportDocx(report, config, fileName, workflow) {
       case 'table': body.push(tableXml(ctx, c)); break;
       case 'kpi': body.push(kpiXml(ctx, c)); break;
       case 'chart': body.push(await chartXml(ctx, c)); break;
+      case 'echart': body.push(await echartXml(ctx, s, report)); break;
       case 'progress': body.push(progressXml(ctx, c)); break;
       case 'gantt': body.push(ganttXml(ctx, c)); break;
       case 'calc': body.push(calcXml(ctx, c)); break;

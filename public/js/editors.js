@@ -378,6 +378,21 @@ function compareEditor(s) {
   return wrap;
 }
 
+function echartEditor(s) {
+  const err = el('p', { class: 'ec-msg', role: 'status', 'aria-live': 'polite' });
+  const check = (v) => { const p = String(v).trim() ? RBR.parseEchart({ option: v }) : { err: '' }; err.textContent = p.err || (String(v).trim() ? 'JSON صالح ✓' : ''); err.className = 'ec-msg ' + (p.err ? 'bad' : 'ok'); ta.setAttribute('aria-invalid', p.err ? 'true' : 'false'); return !p.err; };
+  // يُحفظ الإعداد فقط عندما يكون JSON صالحاً، فلا يرفض الخادم حفظ التقرير كله أثناء الكتابة
+  const ta = el('textarea', { class: 'ec-json', rows: 16, dir: 'ltr', spellcheck: 'false', 'aria-label': 'إعداد ECharts بصيغة JSON', oninput: (e) => { if (check(e.target.value)) upd(s.id, 'ec', (x) => { x.content.option = e.target.value; }); } }, s.content.option || '');
+  const setOpt = (txt) => { ta.value = txt; check(txt); upd(s.id, null, (x) => { x.content.option = txt; }, 'structure'); };
+  const presetBtns = T.ECHART_PRESETS.map((p) => btn(p.name, { cls: 'sm ghost', title: p.desc, onclick: async () => { if (String(ta.value).trim() && !(await confirmDialog({ title: 'استبدال الإعداد؟', text: 'سيُستبدل إعداد الرسم الحالي بقالب «' + p.name + '» بقيم فارغة.' }))) return; setOpt(p.option()); if (p.hint) toast(p.hint); } }));
+  check(ta.value);
+  return el('div', {},
+    field('ابدأ من قالب (بيانات فارغة تملؤها)', el('div', { class: 'btns' }, ...presetBtns)),
+    field('إعداد الرسم (ECharts option بصيغة JSON)', ta, 'JSON فقط: البيانات داخل الإعداد، بلا دوال. الألوان تأتي من سمة التقرير فلا تحددها.'), err,
+    field('ارتفاع الرسم (px)', textInput(s.content.height || '360', (v) => upd(s.id, 'eh', (x) => { x.content.height = v; }), { ph: '360', inputmode: 'numeric' })),
+    el('p', { class: 'tip', html: 'أمثلة لكل أنواع الرسوم: <a href="https://echarts.apache.org/examples/en/index.html" target="_blank" rel="noopener">معرض ECharts</a> — انسخ جزء option واستبدل الدوال بنصوص قوالب مثل "{b}: {c}".' }));
+}
+
 function calloutEditor(s) {
   return el('div', {}, field('نوع الملاحظة', segmented([['info', 'معلومة'], ['success', 'إيجابية'], ['warn', 'تنبيه']], s.content.tone, (v) => upd(s.id, null, (x) => { x.content.tone = v; }), 'نوع الملاحظة')),
     field('النص', el('textarea', { rows: 4, oninput: (e) => upd(s.id, 'co', (x) => { x.content.text = e.target.value; }), 'aria-label': 'نص الملاحظة' }, s.content.text || '')));
@@ -387,7 +402,7 @@ function calloutEditor(s) {
 export function sectionEditor(s) {
   const body = {
     text: () => richText(s), list: () => listEditor(s), table: () => tableEditor(s), kpi: () => kpiEditor(s), chart: () => chartEditor(s),
-    progress: () => progressEditor(s), gantt: () => ganttEditor(s), calc: () => calcEditor(s), compare: () => compareEditor(s), timeline: () => timelineEditor(s), image: () => imageEditor(s), callout: () => calloutEditor(s),
+    progress: () => progressEditor(s), gantt: () => ganttEditor(s), calc: () => calcEditor(s), compare: () => compareEditor(s), timeline: () => timelineEditor(s), image: () => imageEditor(s), callout: () => calloutEditor(s), echart: () => echartEditor(s),
     pagebreak: () => el('div', { class: 'empty-note' }, 'سيبدأ المحتوى بعد هذا الفاصل في صفحة جديدة.'),
   }[s.type]();
   const info = T.BLOCKS[s.type];

@@ -35,6 +35,23 @@ const p = T.PALETTES.hadiyah;
 ok((p.series || []).length >= 6, 'اللوحة بلا series');
 const report = T.createReport('hadiyah-identity', { sample: true });
 report.title = 'التقرير الرسمي'; report.employee = 'فحص الهوية'; report.department = 'البحث والتطوير';
+// أقسام ECharts (عرض خادمي SSR عبر render.js): قوالب البداية الثلاثة + بيانات اختبار غير صفرية (أرقام فحص لا تقرير) تُظهر كل الألوان
+const fx = (n) => Array.from({ length: n }, (_, i) => i + 1);
+const EC_FIX = [
+  { series: [{ type: 'sankey', data: [{ name: 'T' }].concat(fx(9).map((i) => ({ name: 'n' + i }))), links: fx(9).map((i) => ({ source: 'T', target: 'n' + i, value: i })) }] },
+  { series: [{ type: 'treemap', data: fx(9).map((i) => ({ name: 'b' + i, value: i, children: i < 3 ? [{ name: 'c' + i, value: i }] : undefined })) }] },
+  { visualMap: { type: 'piecewise', min: 0, max: 9, splitNumber: 4 }, calendar: { range: '2026-01' }, series: [{ type: 'heatmap', coordinateSystem: 'calendar', data: fx(9).map((i) => ['2026-01-0' + i, i]) }] },
+].map((o) => JSON.stringify(o)).concat(T.ECHART_PRESETS.map((p) => p.option()));
+EC_FIX.forEach((option, i) => report.sections.push(T.makeSection('echart', 'ECharts ' + (i + 1), { width: i % 2 ? 'half' : 'full' })) && Object.assign(report.sections[report.sections.length - 1].content, { option }));
+const toHex = (c) => (c[0] === '#' ? c : '#' + (c.match(/\d+/g) || []).slice(0, 3).map((v) => (+v).toString(16).padStart(2, '0')).join(''));
+const ecHtml = R.makeRenderer(report, {}).body;
+report.sections.filter((s) => s.type === 'echart').forEach((s) => {
+  const h = ecHtml(s);
+  ok(/<figure class="chart echart"><svg[\s\S]+<\/svg><\/figure>/.test(h), 'قسم ECharts لم يُخرج SVG: ' + s.title + ' ' + h.slice(0, 160));
+  (h.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b|rgba?\([^)]*\)/g) || []).forEach((c) => ok(OK_HEX.has(toHex(c).toLowerCase()), 'لون ECharts خارج الهوية في ' + s.title + ': ' + c));
+});
+ok(/ec-err/.test(ecHtml({ type: 'echart', content: { option: '{bad json' } })), 'JSON غير صالح لا يُظهر صندوق خطأ');
+console.log('echart: ' + EC_FIX.length + ' sections rendered to SVG via render.js (SSR) and colour-checked');
 const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'config.json'), 'utf8'));
 const html = R.renderPage(report, { config: cfg, shared: true });
 const a = R.makeRenderer(report, { config: cfg }).rootAttrs();

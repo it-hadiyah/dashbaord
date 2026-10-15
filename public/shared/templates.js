@@ -30,11 +30,25 @@
     image: { name: 'صورة / شعار', icon: 'image', desc: 'رفع صورة مع تعليق' },
     calc: { name: 'حسابات تلقائية', icon: 'calculator', desc: 'أدخل أرقاماً ويُحسب المتبقي والنسب' },
     compare: { name: 'مقارنة بين فترتين', icon: 'compare', desc: 'السنة الماضية مقابل الحالية بنسبة التغيّر' },
+    echart: { name: 'رسم ECharts متقدم', icon: 'chart', desc: 'سانكي، خريطة شجرية، تقويم حراري… بإعداد JSON' },
     callout: { name: 'ملاحظة بارزة', icon: 'callout', desc: 'تنبيه أو خلاصة مميزة' },
     pagebreak: { name: 'فاصل صفحة', icon: 'pagebreak', desc: 'بدء صفحة جديدة' },
   };
 
   const TYPES = Object.keys(BLOCKS);
+
+  // قوالب بداية لقسم ECharts: هياكل بقيم صفرية/فارغة يملؤها المستخدم — لا أرقام مخترعة. الألوان من سمة الهوية (لا تُحدد هنا)
+  const J = (o) => JSON.stringify(o, null, 2);
+  const ECHART_PRESETS = [
+    { id: 'sankey', name: 'تدفق (سانكي)', desc: 'من أين يأتي المال وإلى أين يذهب', option: () => J({ series: [{ type: 'sankey', left: 120, right: 160, nodeGap: 12,
+      data: [{ name: 'مصدر ١' }, { name: 'مصدر ٢' }, { name: 'برنامج ١' }, { name: 'برنامج ٢' }],
+      links: [{ source: 'مصدر ١', target: 'برنامج ١', value: 0 }, { source: 'مصدر ١', target: 'برنامج ٢', value: 0 }, { source: 'مصدر ٢', target: 'برنامج ١', value: 0 }, { source: 'مصدر ٢', target: 'برنامج ٢', value: 0 }] }] }) },
+    { id: 'treemap', name: 'خريطة شجرية', desc: 'الجزء من الكل مع فئات فرعية', option: () => J({ series: [{ type: 'treemap', top: 0, left: 0, right: 0, bottom: 0,
+      data: [{ name: 'بند ١', children: [{ name: 'بند ١-أ', value: 0 }, { name: 'بند ١-ب', value: 0 }] }, { name: 'بند ٢', value: 0 }, { name: 'بند ٣', value: 0 }] }] }) },
+    { id: 'calendar', name: 'تقويم حراري', desc: 'قيمة لكل يوم (مثل التبرعات اليومية أو الزيارات)', option: () => J({ visualMap: { type: 'piecewise', min: 0, max: 100, splitNumber: 4, orient: 'horizontal', left: 'center', bottom: 0 },
+      calendar: { range: String(new Date().getFullYear()), top: 30, left: 40, right: 20, cellSize: ['auto', 16], dayLabel: { firstDay: 6, nameMap: 'ar' }, monthLabel: { nameMap: 'ar' } },
+      series: [{ type: 'heatmap', coordinateSystem: 'calendar', data: [] }] }), hint: 'أضف أياماً في data بالشكل ["2026-01-31", 120] واضبط max في visualMap على أعلى قيمة.' },
+  ];
 
   // وصفات جاهزة لقسم الحسابات (الحروف A, B, C... ثابتة لكل بند وتُستخدم في العمليات)
   const inp = (key, label, extra) => Object.assign({ key, label, kind: 'input', value: '', unit: '', fmt: 'number' }, extra || {});
@@ -71,6 +85,7 @@
       case 'calc': return { style: 'table', rows: CALC_RECIPES[(preset && preset.recipe) || 'budget'].rows() };
       case 'compare': return defaultCompare();
       case 'callout': return { tone: 'info', text: '' };
+      case 'echart': return { option: (preset && preset.option) || '', height: '360' };
       default: return {};
     }
   }
@@ -551,5 +566,5 @@
     return r;
   }
 
-  return { CALC_RECIPES, defaultCompare, PALETTES, BLOCKS, TYPES, TEMPLATES, CATEGORIES, DEFAULT_OPTIONS, byId, uid, emptyContent, makeSection, createReport, migrate };
+  return { ECHART_PRESETS, CALC_RECIPES, defaultCompare, PALETTES, BLOCKS, TYPES, TEMPLATES, CATEGORIES, DEFAULT_OPTIONS, byId, uid, emptyContent, makeSection, createReport, migrate };
 });

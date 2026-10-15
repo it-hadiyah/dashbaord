@@ -77,6 +77,11 @@ function cleanContent(type, c) {
       chart: c.chart !== false, summary: c.summary !== false, decimals: [0, 1, 2].includes(c.decimals) ? c.decimals : 1,
     };
     case 'callout': return { tone: ['info', 'success', 'warn'].includes(c.tone) ? c.tone : 'info', text: str(c.text, 3000) };
+    case 'echart': { // إعداد ECharts: JSON فقط (لا دوال)، حتى 300KB؛ غير الصالح يُرفض بدل حفظه
+      const src = String(c.option == null ? '' : c.option).trim(), p = src ? R.parseEchart({ option: src }) : {};
+      if (p.err) throw Object.assign(new Error('قسم ECharts: ' + p.err), { status: 400 });
+      return { option: src ? JSON.stringify(p.opt) : '', height: String(Math.max(120, Math.min(900, parseInt(c.height, 10) || 360))) };
+    }
     default: return {};
   }
 }
@@ -745,7 +750,7 @@ const server = http.createServer(async (req, res) => {
     send(res, 405, 'Method Not Allowed');
   } catch (e) {
     if (e && e.code === 'ENOENT') return json(res, 404, { error: 'غير موجود' });
-    json(res, 400, { error: 'طلب غير صالح' });
+    json(res, 400, { error: e && e.status === 400 ? e.message : 'طلب غير صالح' });
   }
 });
 

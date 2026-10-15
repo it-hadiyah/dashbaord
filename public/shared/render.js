@@ -41,6 +41,55 @@
   }
   const plain = (html) => String(html || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').trim();
 
+  /* ---------- رسوم ECharts: إعداد JSON (بلا دوال ولا eval) يُرسم إلى SVG بوضع العرض الخادمي ssr ---------- */
+  const EC_MAX = 300 * 1024;
+  let EC = null;
+  function ecLib() {
+    if (EC) return EC;
+    if (typeof window === 'undefined' && typeof require === 'function') {
+      EC = require('../vendor/echarts.min.js');
+      EC.registerTheme('hadiyah', require('../vendor/hadiyah-theme.js').THEME);
+      // ponytail: لا يوجد canvas في Node فنقدّر عرض النص 0.6em لكل حرف (عربي/لاتيني)؛ الترقية: جدول عروض خط IBM Plex
+      // zrender يأخذ ارتفاع السطر من عرض الحرف «国»، فنعطيه 1.4em وإلا تتراكب الأسطر المتعددة
+      EC.setPlatformAPI({ measureText: (t, f) => { const m = /(\d+(?:\.\d+)?)px/.exec(f || ''), px = m ? +m[1] : 12; return { width: t === '国' ? px * 1.4 : String(t || '').length * px * 0.6 }; } });
+    } else EC = (typeof window !== 'undefined' && window.echarts) || null;
+    return EC;
+  }
+  // يعيد { opt } أو { err } — JSON.parse فقط
+  function parseEchart(c) {
+    const s = String((c && c.option) || '').trim();
+    if (!s) return { err: 'لم يُدخل إعداد الرسم بعد.' };
+    if (s.length > EC_MAX) return { err: 'إعداد الرسم أكبر من 300KB.' };
+    let o; try { o = JSON.parse(s); } catch (e) { return { err: 'إعداد JSON غير صالح: ' + e.message }; }
+    return o && typeof o === 'object' && !Array.isArray(o) ? { opt: o } : { err: 'إعداد الرسم يجب أن يكون كائن JSON { … }.' };
+  }
+  // الناتج من ECharts نفسه (النصوص مُهرّبة)، ومع ذلك نزيل أي سكربت/نمط/كائن أجنبي/معالج أحداث/رابط خارجي
+  const cleanSvg = (s) => s.replace(/<(script|style|foreignObject)\b[\s\S]*?<\/\1\s*>/gi, '').replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*')/gi, '')
+    .replace(/\s(?:xlink:)?href\s*=\s*"(?!#|data:image\/(?:png|jpe?g|gif|webp);base64,)[^"]*"/gi, '');
+  function echartSvg(c, o) {
+    o = o || {};
+    const p = parseEchart(c); if (p.err) return { err: p.err };
+    const ec = ecLib(); if (!ec) return { err: 'مكتبة ECharts غير محمّلة في هذه الصفحة.' };
+    const H = Math.max(120, Math.min(900, parseInt(c.height, 10) || 360));
+    let chart;
+    try {
+      chart = ec.init(null, o.theme || 'hadiyah', { renderer: 'svg', ssr: true, width: o.width || 680, height: H });
+      chart.setOption({ series: [] });
+      const opt = Object.assign({}, p.opt, { animation: false }), pal = opt.color || chart.getOption().color || [];
+      // سانكي يلوّن العقد بتدرّج خطي بين ألوان اللوحة (ألوان خارج الهوية)؛ نعطي كل عقدة لوناً من اللوحة بالترتيب ما لم يحدد المستخدم لونها
+      const paint = (ns) => (Array.isArray(ns) && pal.length ? ns.map((n, i) => (n && n.itemStyle && n.itemStyle.color ? n : Object.assign({}, n, { itemStyle: Object.assign({}, n && n.itemStyle, { color: pal[i % pal.length] }) }))) : ns);
+      if (opt.series) opt.series = [].concat(opt.series).map((x) => (x && x.type === 'sankey' ? Object.assign({}, x, x.data ? { data: paint(x.data) } : { nodes: paint(x.nodes) }) : x));
+      // مسار التنقل في treemap تفاعلي ولا معنى له في صفحة مطبوعة
+      if (opt.series) opt.series = [].concat(opt.series).map((x) => (x && x.type === 'treemap' ? Object.assign({ breadcrumb: { show: false }, roam: false, nodeClick: false }, x) : x));
+      chart.setOption(opt, true);
+      let svg = cleanSvg(chart.renderToSVGString());
+      // الهوية: خط IBM Plex Sans Arabic وحده (السمة تضع بدائل احتياطية، وبعض النصوص تبقى على sans-serif الافتراضي)
+      if ((o.theme || 'hadiyah') === 'hadiyah') svg = svg.replace(/font-family:[^;"]*/g, "font-family:'IBM Plex Sans Arabic'").replace(/(font:[^;"]*?\d+(?:\.\d+)?px )[^;"]*/g, "$1'IBM Plex Sans Arabic'");
+      if (o.map) svg = svg.replace(/>([^<]+)</g, (m, t) => '>' + o.map(t) + '<'); // الأرقام العربية في عُقد النص فقط
+      return { svg };
+    } catch (e) { return { err: 'تعذر رسم المخطط: ' + e.message }; } finally { if (chart) chart.dispose(); }
+  }
+
   /* ---------- الرسوم البيانية (SVG بدون مكتبات) ---------- */
   function chartSvg(c, E) {
     const data = (c.data || []).map((d) => ({ label: String(d.label == null ? '' : d.label), value: num(d.value) })).filter((d) => d.label || d.value);
@@ -173,6 +222,7 @@
       case 'calc': return !C.calcHasInput(c);
       case 'compare': return !C.compareHasData(c);
       case 'callout': return !(c && String(c.text || '').trim());
+      case 'echart': return !(c && String(c.option || '').trim());
       case 'pagebreak': return false;
       default: return true;
     }
@@ -198,6 +248,12 @@
     const map = opts.arabicDigits ? (s) => s.replace(/[0-9]/g, (d) => AR_DIGITS[d]) : null;
     const E = (v) => { const s = escRaw(v); return map ? map(s) : s; };
     const cfg = ctx.config || {};
+    // سمة ECharts: الرسمية لهدية (قالب الهوية أو لوحة هدية)، وإلا ألوان لوحة التقرير
+    const ecTheme = () => {
+      const p = T.PALETTES[report.palette] || T.PALETTES.green;
+      if (T.byId(report.template).identity || p === T.PALETTES.hadiyah) return 'hadiyah';
+      return { color: [p.a, p.x, p.d].concat(p.series || []), backgroundColor: 'transparent', textStyle: { fontFamily: 'inherit' } };
+    };
 
     function body(s) {
       const c = s.content || {};
@@ -278,6 +334,10 @@
           if (sumLines.length) out += `<ul class="cmp-sum">${sumLines.map((l) => `<li>${E(l)}</li>`).join('')}</ul>`;
           return out;
         }
+        case 'echart': {
+          const r = echartSvg(c, { width: s.width === 'half' ? 340 : 680, theme: ecTheme(), map });
+          return r.svg ? `<figure class="chart echart">${r.svg}</figure>` : `<div class="call tone-warn ec-err" role="alert"><p>${E(r.err)}</p></div>`;
+        }
         case 'callout': return `<div class="call tone-${['info', 'success', 'warn'].includes(c.tone) ? c.tone : 'info'}"><p>${E(c.text).replace(/\r?\n/g, '<br>')}</p></div>`;
         default: return '';
       }
@@ -355,7 +415,7 @@
       // ألوان الرسوم من series في اللوحة (--c0..--c5) وإلا فالألوان الافتراضية في report.css؛ identity يفعّل الهوية الرسمية
       return { style: `--a:${p.a};--d:${p.d};--s:${p.s};--x:${p.x}${(p.series || []).map((c, i) => `;--c${i}:${c}`).join('')}`, cls: `rpt h-${t.head}${t.identity ? ' idn' : ''} m-${['narrow', 'normal', 'wide'].includes(opts.margins) ? opts.margins : 'normal'}${opts.arabicDigits ? ' ad' : ''}`, title: `${report.title || 'تقرير'}${report.date ? ' - ' + report.date : ''}` };
     }
-    return { source, rootAttrs, E, body, logoHtml, patternHtml, sourceNote };
+    return { source, rootAttrs, ecTheme, E, body, logoHtml, patternHtml, sourceNote };
   }
 
   function renderSource(report, ctx) { return makeRenderer(report, ctx).source(); }
@@ -395,5 +455,5 @@ ${ctx.shared ? '' : '<script type="module" src="/js/viewbar.js"></script>'}
 </html>`;
   }
 
-  return { applyRef, applyRefs, compareSvg, sanitize, plain, chartSvg, isEmptySection, makeRenderer, renderSource, renderPage, escRaw, num, fmt, SAFE_IMG, SLUG };
+  return { echartSvg, parseEchart, EC_MAX, applyRef, applyRefs, compareSvg, sanitize, plain, chartSvg, isEmptySection, makeRenderer, renderSource, renderPage, escRaw, num, fmt, SAFE_IMG, SLUG };
 });
