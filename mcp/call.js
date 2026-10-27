@@ -10,6 +10,7 @@ if (!name) { console.error('Usage: node mcp/call.js <tool> [args.json]'); proces
 const args = file ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
 const p = spawn(process.execPath, [require('path').join(__dirname, 'server.js')], { env: process.env, stdio: ['pipe', 'pipe', 'inherit'] });
 let buf = '';
+p.stdout.setEncoding('utf8');
 p.stdout.on('data', (d) => {
   buf += d; const i = buf.indexOf('\n'); if (i < 0) return;
   const r = JSON.parse(buf.slice(0, i)); p.kill();

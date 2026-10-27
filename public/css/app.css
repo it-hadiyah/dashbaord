@@ -172,3 +172,29 @@ select.recipe { align-self: flex-start; width: auto; min-width: 260px; }
 .fav{border:0;background:none;font-size:20px;line-height:1;cursor:pointer;color:#c99a1d;padding:0 4px;margin-inline-start:auto}
 .fav:hover{transform:scale(1.15)}
 .ec-json { font-family: Consolas, 'Courier New', monospace; font-size: 13px; line-height: 1.5; direction: ltr; text-align: left; white-space: pre; tab-size: 2; } .ec-msg { margin: 4px 0 10px; font-size: var(--fs-1, 12px); direction: rtl; } .ec-msg.bad { color: var(--danger); } .ec-msg.ok { color: var(--success, #1f7a5c); }
+
+/* لوحة «الوكيل» (agent-panel.js) */
+.ag-panel { position: fixed; top: 56px; bottom: 0; inset-inline-end: 0; width: min(380px, 100vw); z-index: 40; display: flex; flex-direction: column; background: var(--surface); border-inline-start: 1px solid var(--border); box-shadow: var(--shadow-3); font-family: var(--font); color: var(--text); }
+.ag-panel[hidden] { display: none; }
+.panes > .ag-panel { position: static; width: auto; min-height: 0; box-shadow: none; border-inline: 1px solid var(--border); z-index: auto; }
+.panes[data-agent='open'] > .edit { display: none; }
+.ag-head { position: relative; padding: 12px 14px; border-bottom: 1px solid var(--border); display: grid; gap: 4px; } .ag-head b { font-size: var(--fs-4); color: var(--brand); } .ag-head small { line-height: 1.6; }
+.ag-x { position: absolute; top: 8px; inset-inline-end: 8px; font-size: 20px; }
+.ag-list { flex: 1; overflow: auto; padding: 10px 12px; display: grid; gap: 10px; align-content: start; }
+.ag-c { border: 1px solid var(--border); border-inline-start: 3px solid var(--st-gold); border-radius: var(--r-2); padding: 10px; display: grid; gap: 6px; font-size: var(--fs-2); line-height: 1.7; }
+.ag-c.working { border-inline-start-color: var(--brand); } .ag-c.applied { border-inline-start-color: var(--ok); } .ag-c.skipped { border-inline-start-color: var(--warn); }
+.ag-c .sec { font-weight: 600; color: var(--brand); } .ag-c .st { font-size: var(--fs-1); color: var(--muted); margin-inline-start: auto; }
+.ag-c.working .st::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--brand); margin-inline-end: 6px; animation: agp 1s infinite alternate; }
+@keyframes agp { to { opacity: .2; } }
+.ag-c q, .ag-to q { display: block; color: var(--text-2); background: var(--warn-soft); border-radius: var(--r-1); padding: 0 6px; }
+.ag-prog { border: 1px dashed var(--border-strong); border-radius: var(--r-1); padding: 8px 10px; display: grid; gap: 6px; font-size: var(--fs-2); } .ag-prog b { color: var(--brand); } .ag-el { margin-inline-start: auto; font-size: var(--fs-1); color: var(--muted); font-variant-numeric: tabular-nums; }
+.ag-prog ol { margin: 0; padding-inline-start: 20px; display: grid; gap: 3px; } .ag-prog li.done { color: var(--muted); } .ag-prog li.done::marker { content: '✓ '; color: var(--ok); }
+.ag-prog li.now { font-weight: 600; } .ag-prog li.now::marker { content: '● '; color: var(--brand); }
+.ag-c .rep { background: var(--brand-soft); border-radius: var(--r-1); padding: 6px 8px; font-size: var(--fs-2); } .ag-c audio { width: 100%; height: 32px; }
+.ag-ed { border-top: 1px solid var(--border); padding: 12px 14px; display: grid; gap: 8px; background: var(--surface-2); }
+.ag-ed textarea { width: 100%; min-height: 84px; font: inherit; line-height: 1.7; border: 1px solid var(--border-strong); border-radius: var(--r-1); padding: 8px; background: var(--surface); color: var(--text); resize: vertical; }
+.ag-to { font-size: var(--fs-1); color: var(--muted); display: grid; gap: 4px; } .ag-to b { color: var(--brand); }
+.ag-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; } .ag-ed .ag-row .primary { margin-inline-start: auto; }
+.ag-scope[aria-pressed="true"] { background: var(--brand); color: #fff; border-color: var(--brand); }
+.rv-rec { color: #fff !important; background: var(--danger) !important; border-color: var(--danger) !important; } .rv-live { font-size: var(--fs-1); color: var(--muted); min-height: 1.4em; }
+@media print { .ag-panel { display: none !important; } }

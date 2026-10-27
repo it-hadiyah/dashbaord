@@ -359,7 +359,7 @@ export async function buildPptx(deck, cfg) {
 }
 
 const download = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); };
-const safeName = (t) => String(t || 'presentation').replace(/[\\/:*?"<>|]+/g, '-').trim().slice(0, 80) || 'presentation';
+const safeName = (t) => self.RBF.docFileName(t || 'عرض تقديمي');   // «YYYYMMDD العنوان» (shared/filename.js)
 
 export async function exportPptx(deck, cfg) { download(await buildPptx(deck, cfg), safeName(deck.title) + '.pptx'); }
 

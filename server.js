@@ -33,7 +33,7 @@ const MIME = {
   '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8',
 };
 
-const loadConfig = () => { const c = cfgm.get(); const { auth: _a, ...pub } = c; return pub; };
+const loadConfig = () => { const c = cfgm.get(); const { auth: _a, agent: _g, ...pub } = c; return pub; };
 
 /* ---------- التحقق من البيانات وتنظيفها ---------- */
 const str = (v, max = 5000) => String(v == null ? '' : v).slice(0, max);
@@ -46,6 +46,8 @@ function cleanContent(type, c) {
     case 'list': return { ordered: !!c.ordered, items: arr(c.items, 300).map((i) => str(i, 600)) };
     case 'table': return {
       zebra: c.zebra !== false, heat: !!c.heat,
+      // signs: true = colour signed numbers (+ green, − red); [column indexes] = also colour those columns by the value's sign
+      signs: c.signs === true || (Array.isArray(c.signs) ? arr(c.signs, 12).map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n < 12) : false),
       headers: arr(c.headers, 12).map((h) => str(h, 200)),
       rows: arr(c.rows, 500).map((r) => arr(r, 12).map((x) => str(x, 1000))),
     };
@@ -88,7 +90,7 @@ function cleanContent(type, c) {
 
 function cleanSection(s) {
   const type = T.TYPES.includes(s && s.type) ? s.type : 'text';
-  return { id: /^[A-Za-z0-9_-]{1,40}$/.test(s && s.id) ? s.id : T.uid(), type, title: str(s && s.title, 200), icon: slug(s && s.icon), visible: !(s && s.visible === false), width: s && s.width === 'half' ? 'half' : 'full', hint: str(s && s.hint, 300), source: str(s && s.source, 200), asOf: /^\d{4}-\d{2}-\d{2}$/.test(String(s && s.asOf)) ? s.asOf : '', content: cleanContent(type, s && s.content) };
+  return { id: typeof (s && s.id) === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(s.id) ? s.id : T.uid(), type, title: str(s && s.title, 200), icon: slug(s && s.icon), visible: !(s && s.visible === false), width: s && s.width === 'half' ? 'half' : 'full', hint: str(s && s.hint, 300), source: str(s && s.source, 200), caption: str(s && s.caption, 1500), asOf: /^\d{4}-\d{2}-\d{2}$/.test(String(s && s.asOf)) ? s.asOf : '', content: cleanContent(type, s && s.content) };
 }
 
 function clean(d) {
@@ -102,7 +104,7 @@ function clean(d) {
     employee: str(d.employee, 200), department: str(d.department, 200), date: str(d.date, 30),
     options: {
       cover: o.cover !== false, toc: !!o.toc, closing: !!o.closing, header: o.header !== false, pageNumbers: o.pageNumbers !== false,
-      margins: ['narrow', 'normal', 'wide'].includes(o.margins) ? o.margins : 'normal', coverIcon: slug(o.coverIcon), footerText: str(o.footerText, 300), arabicDigits: !!o.arabicDigits,
+      margins: ['narrow', 'normal', 'wide'].includes(o.margins) ? o.margins : 'normal', coverIcon: slug(o.coverIcon), footerText: str(o.footerText, 300), arabicDigits: !!o.arabicDigits, refs: !!o.refs,
     },
     sections: arr(d.sections, 80).map(cleanSection),
   };
@@ -115,12 +117,12 @@ function send(res, code, body, type = 'text/plain; charset=utf-8', extra = {}) {
 }
 const json = (res, code, obj) => send(res, code, JSON.stringify(obj), MIME['.json'], { 'Cache-Control': 'no-store' });
 
-function readBody(req, max = MAX_BODY) {
+function readBody(req, max = MAX_BODY, raw = false) {
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks = [];
     req.on('data', (c) => { size += c.length; if (size > max) { reject(new Error('too large')); req.destroy(); return; } chunks.push(c); });
-    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('end', () => resolve(raw ? Buffer.concat(chunks) : Buffer.concat(chunks).toString('utf8')));
     req.on('error', reject);
   });
 }
@@ -165,7 +167,7 @@ function diffReports(oldC, newC) {
   (newC.sections || []).forEach((x) => {
     seen.add(x.id); const o = om.get(x.id);
     if (!o) sections.push({ id: x.id, title: x.title, type: x.type, change: 'added' });
-    else if (JSON.stringify([o.title, o.visible, o.content, o.source, o.asOf]) !== JSON.stringify([x.title, x.visible, x.content, x.source, x.asOf])) sections.push({ id: x.id, title: x.title, type: x.type, change: 'changed', titleChanged: o.title !== x.title, oldTitle: o.title });
+    else if (JSON.stringify([o.title, o.visible, o.content, o.source, o.asOf, o.caption]) !== JSON.stringify([x.title, x.visible, x.content, x.source, x.asOf, x.caption])) sections.push({ id: x.id, title: x.title, type: x.type, change: 'changed', titleChanged: o.title !== x.title, oldTitle: o.title });
   });
   (oldC.sections || []).forEach((o) => { if (!seen.has(o.id)) sections.push({ id: o.id, title: o.title, type: o.type, change: 'removed' }); });
   if (oldC.slides || newC.slides) {
@@ -234,6 +236,7 @@ async function inboxCount(user) {
 /* ---------- العروض التقديمية ---------- */
 const DECKS_DIR = process.env.RB_DECKS || path.join(__dirname, 'decks');
 const D = require('./public/shared/deck.js');
+const { docFileName } = require('./public/shared/filename.js');   // «YYYYMMDD العنوان» لكل ملف يُحفظ
 const DECK_BLOCKS = new Set(D.BLOCK_TYPES.concat(['text', 'list']));
 const sid = (v) => (/^[A-Za-z0-9_-]{1,40}$/.test(String(v || '')) ? String(v) : '');
 const HEX = /^#[0-9a-fA-F]{6}$/, COLOR = /^(#[0-9a-fA-F]{6}|rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*(,\s*[01]?\.?\d*\s*)?\))$/;
@@ -308,14 +311,158 @@ function standaloneHtml(deck, id) {
   if (!inlineAssets) {
     let css = ['css/tokens.css', 'css/report.css', 'css/deck.css'].map(rd).join('\n');
     css = css.replace(/url\(["']?(\/fonts\/[^"')]+)["']?\)/g, (m, u) => `url(${data(u) || u})`);
-    inlineAssets = { css, js: rd('js/deck-present.js') };
+    inlineAssets = { css, js: rd('js/deck-present.js'), fn: rd('shared/filename.js') };
   }
   let html = D.renderDeckPage(deck, { config: loadConfig(), id, inlineCss: inlineAssets.css, allowPrint: true, indicators: IND.map() });
   html = html.replace(/<script src="\/js\/deck-present\.js"><\/script>/, () => `<script>${inlineAssets.js}</script>`);
+  html = html.replace(/<script src="\/shared\/filename\.js"><\/script>/, () => `<script>${inlineAssets.fn}</script>`);
   html = html.replace(/(src|href)="(\/brand\/[^"]+)"/g, (m, a, u) => { const d = data(u); return d ? `${a}="${d}"` : m; });
   return html;
 }
 
+
+/* ---------- مراجعة التقرير: ملاحظات على الأقسام + تسجيلات صوتية، يقرؤها الوكيل ويطبّقها ---------- */
+// data/feedback/<id>.json = { submittedAt, comments: [{ id, sid, section, quote, text, voice: [file], status: open|applied|skipped, reply, by, byName, at, updatedAt }] }
+// data/feedback/<id>/<file> = التسجيلات الصوتية. المسار نفسه يقرؤه mcp/server.js (get_feedback) ليُفرّغها الوكيل.
+const FB_DIR = path.join(process.env.RB_DATA || path.join(__dirname, 'data'), 'feedback');
+const FB_AUDIO = { 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/x-wav': 'wav' };
+const FB_FILE_RE = /^[a-z0-9-]{1,60}\.(webm|ogg|m4a|mp3|wav)$/;
+const fbPath = (id) => path.join(FB_DIR, id + '.json');
+async function readFb(id) {
+  try { return JSON.parse(await fs.promises.readFile(fbPath(id), 'utf8')); }
+  catch (e) { if (e.code === 'ENOENT') return { submittedAt: '', comments: [] }; throw e; }
+}
+// ponytail: قفل داخل العملية لكل تقرير (خادم واحد)؛ يكفي لأن الصفحة والوكيل يكتبان عبر الخادم نفسه.
+const fbLocks = new Map();
+function withFb(id, fn) {
+  const run = (fbLocks.get(id) || Promise.resolve()).then(async () => {
+    const fb = await readFb(id); const out = await fn(fb);
+    await fs.promises.mkdir(FB_DIR, { recursive: true });
+    await fs.promises.writeFile(fbPath(id) + '.tmp', JSON.stringify(fb, null, 1)); await fs.promises.rename(fbPath(id) + '.tmp', fbPath(id));
+    return out;
+  });
+  fbLocks.set(id, run.catch(() => {}));
+  return run;
+}
+const FB_STATUS = ['open', 'applied', 'skipped'];
+async function feedbackApi(req, res, url, user, id, sub, file) {
+  const method = req.method, cid = url.searchParams.get('cid') || '';
+  if (sub === 'audio' && file && method === 'GET') {
+    if (!FB_FILE_RE.test(file)) return json(res, 404, { error: 'غير موجود' });
+    const ext = file.split('.').pop(), type = Object.keys(FB_AUDIO).find((k) => FB_AUDIO[k] === ext);
+    return send(res, 200, await fs.promises.readFile(path.join(FB_DIR, id, file)), type, { 'Cache-Control': 'no-store' });
+  }
+  if (sub === 'audio' && !file && method === 'POST') {          // جسم الطلب = ملف الصوت الخام
+    const ext = FB_AUDIO[String(req.headers['content-type'] || '').split(';')[0].trim()];
+    if (!ext) return json(res, 400, { error: 'صيغة صوت غير مدعومة' });
+    const buf = await readBody(req, MAX_BODY, true);
+    if (!buf.length) return json(res, 400, { error: 'التسجيل فارغ' });
+    const name = (cid.replace(/[^a-z0-9]/g, '').slice(0, 20) || 'c') + '-' + Date.now().toString(36) + '.' + ext;
+    return json(res, 200, await withFb(id, async (fb) => {
+      const c = fb.comments.find((x) => x.id === cid);
+      if (!c) throw Object.assign(new Error('احفظ الملاحظة أولاً'), { status: 400 });
+      await fs.promises.mkdir(path.join(FB_DIR, id), { recursive: true });
+      await fs.promises.writeFile(path.join(FB_DIR, id, name), buf);
+      c.voice = (c.voice || []).concat(name).slice(-10); c.updatedAt = new Date().toISOString();
+      c.status = 'open';                                          // تسجيل جديد = ملاحظة لم تُطبّق بعد
+      if (c.kind === 'agent') agentKick(id);
+      return c;
+    }));
+  }
+  if (sub) return json(res, 405, { error: 'غير مدعوم' });
+  if (method === 'GET') { const j = agentJobs.get(id); return json(res, 200, Object.assign(await readFb(id), { agent: { auto: NO_LOGIN && agentCmd(id).enabled, running: !!j, startedAt: j ? j.startedAt : '', progress: j ? j.progress : [] } })); }
+  if (method === 'DELETE') {
+    return json(res, 200, await withFb(id, async (fb) => {
+      const c = fb.comments.find((x) => x.id === cid);
+      for (const v of (c && c.voice) || []) await fs.promises.unlink(path.join(FB_DIR, id, v)).catch(() => {});
+      fb.comments = fb.comments.filter((x) => x.id !== cid); return { ok: true };
+    }));
+  }
+  if (method !== 'POST') return json(res, 405, { error: 'غير مدعوم' });
+  const body = JSON.parse(await readBody(req, 200000));
+  if (body.action === 'submit' || body.action === 'reopen') {
+    return json(res, 200, await withFb(id, async (fb) => { fb.submittedAt = body.action === 'submit' ? new Date().toISOString() : ''; return { submittedAt: fb.submittedAt }; }));
+  }
+  const inp = body.comment || {};                               // إضافة أو تحديث ملاحظة واحدة (دمج، لا استبدال)
+  return json(res, 200, await withFb(id, async (fb) => {
+    const now = new Date().toISOString();
+    let c = inp.id && fb.comments.find((x) => x.id === inp.id);
+    if (!c) {
+      if (fb.comments.length >= 500) throw Object.assign(new Error('عدد الملاحظات كبير جداً'), { status: 400 });
+      c = { id: crypto.randomBytes(4).toString('hex'), sid: '__overall', section: '', quote: '', text: '', voice: [], status: 'open', reply: '', by: user.username, byName: user.name, at: now };
+      if (inp.kind === 'agent') c.kind = 'agent';                // رسالة من لوحة «الوكيل» في المحرر: تعليمات مباشرة تُطبَّق فوراً
+      fb.comments.push(c);
+    }
+    if ('sid' in inp) c.sid = typeof inp.sid === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(inp.sid) ? inp.sid : '__overall';
+    for (const [k, n] of [['section', 200], ['quote', 1000], ['text', 5000], ['reply', 2000]]) if (k in inp) c[k] = str(inp[k], n);
+    if ('status' in inp && FB_STATUS.includes(inp.status)) c.status = inp.status;
+    else if ('text' in inp || 'quote' in inp) c.status = 'open';
+    c.updatedAt = now;
+    if (c.kind === 'agent' && c.status === 'open') { if (!('reply' in inp)) c.reply = ''; agentKick(id); }   // إعادة الإرسال تمسح سبب الفشل السابق
+    return c;
+  }));
+}
+
+/* ---------- لوحة «الوكيل» في المحرر: يشغّل الخادم Hussein (Claude Code بلا واجهة) ليطبّق الرسالة — في الوضع المحلي فقط ---------- */
+// config.json → agent: { enabled, command, args, timeoutMin }. في args: {mcp} = إعداد خادم MCP، {id} = معرّف التقرير.
+// لا يمرّ نص المستخدم في سطر الأوامر ولا عبر shell: الوكيل يقرأ الرسائل بنفسه عبر get_feedback؛ الطلب الثابت يُرسَل عبر stdin.
+// RB_AGENT_DRY=1: يُسجَّل الأمر في السجل ولا يُشغَّل شيء (للاختبارات).
+const AGENT_TOOLS = ['get_report', 'update_report', 'get_feedback', 'resolve_feedback'].map((t) => 'mcp__hadiyah-reports__' + t)
+  .concat(['Read', 'Grep', 'Glob', 'Bash(C:/Users/h.bukhari/AppData/Local/hermes/hermes-agent/venv/Scripts/python.exe *)']);
+const AGENT_ARGS = ['-p', '--agent', 'hussein', '--permission-mode', 'dontAsk', '--allowedTools', ...AGENT_TOOLS, '--strict-mcp-config', '--mcp-config', '{mcp}', '--output-format', 'stream-json', '--verbose'];
+function agentCmd(id) {
+  const a = Object.assign({ enabled: true, command: 'C:/Users/h.bukhari/.local/bin/claude.exe', args: AGENT_ARGS, timeoutMin: 10 }, cfgm.get().agent);
+  // MCP بلا RB_USER: في الوضع المحلي يعمل الوكيل بهوية المسؤول المحلي نفسها التي يحرّر بها حسام
+  const mcp = JSON.stringify({ mcpServers: { 'hadiyah-reports': { command: process.execPath, args: [path.join(__dirname, 'mcp', 'server.js')], env: { RB_URL: 'http://127.0.0.1:' + PORT, RB_DATA: path.dirname(FB_DIR) } } } });
+  return { enabled: a.enabled !== false, command: a.command, timeoutMs: (Number(a.timeoutMin) || 10) * 60000,
+    args: a.args.map((x) => String(x).replace('{mcp}', () => mcp).replace('{id}', id)),
+    prompt: `Report id: ${id}. Husam sent messages from the «الوكيل» panel in the report editor. Follow your "Agent panel" procedure: get_feedback for this id, apply every comment with kind "agent" and status "working" (get_report → update_report), then resolve_feedback each one with a one-line Arabic reply. Touch only report ${id}.` };
+}
+const agentJobs = new Map(), agentTimers = new Map();
+const { agentSteps, addSteps } = require('./lib/agent-steps');   // تقدّم العمل الحي في لوحة «الوكيل»
+// مهلة قصيرة قبل البدء حتى يلحق التسجيل الصوتي بالرسالة (يُرفع بعدها مباشرة)
+function agentKick(id) {
+  if (!NO_LOGIN) return;                                         // الوضع المستضاف: لا تشغيل أبداً، تبقى الرسائل مفتوحة للتطبيق اليدوي
+  clearTimeout(agentTimers.get(id));
+  agentTimers.set(id, setTimeout(() => { agentTimers.delete(id); agentRun(id).catch((e) => console.error('[agent]', e.message)); }, Number(process.env.RB_AGENT_DELAY || 1500)));
+}
+async function agentRun(id) {
+  if (!NO_LOGIN) return;
+  const busy = agentJobs.get(id);
+  if (busy) { busy.again = true; return; }                       // مهمة واحدة لكل تقرير؛ الرسائل الجديدة تلتقطها الجولة التالية
+  const cmd = agentCmd(id);
+  if (!cmd.enabled) return;
+  const job = { again: false, startedAt: new Date().toISOString(), progress: [] }; agentJobs.set(id, job);
+  const batch = await withFb(id, async (fb) => fb.comments.filter((c) => c.kind === 'agent' && c.status === 'open' && !c.reply).map((c) => { c.status = 'working'; c.updatedAt = new Date().toISOString(); return c.id; }));
+  if (!batch.length) { agentJobs.delete(id); return; }
+  const log = fs.createWriteStream(path.join(FB_DIR, id + '.agent.log'), { flags: 'a' });
+  log.write(`\n=== ${new Date().toISOString()} comments=${batch.join(',')}\n$ ${JSON.stringify([cmd.command, ...cmd.args])}\n`);
+  if (process.env.RB_AGENT_DRY === '1') { log.end('[dry-run] not started\n'); agentJobs.delete(id); return; }
+  let timer = null, timedOut = false, ended = false;
+  const finish = async (err) => {
+    if (ended) return; ended = true; clearTimeout(timer);
+    log.end(`=== ${new Date().toISOString()} ${err || 'exit 0'}\n`);
+    // ما لم يحسمه الوكيل يعود «قيد الانتظار» مع السبب، فلا يبقى معلّقاً على «يعمل الوكيل»
+    await withFb(id, async (fb) => { for (const c of fb.comments) if (batch.includes(c.id) && c.status === 'working') { c.status = 'open'; c.reply = err ? 'تعذّر على الوكيل التطبيق: ' + err : 'انتهى الوكيل دون أن يحسم هذا الطلب'; c.updatedAt = new Date().toISOString(); } }).catch(() => {});
+    agentJobs.delete(id);
+    if (job.again) agentRun(id).catch(() => {});
+  };
+  const env = Object.assign({}, process.env);
+  for (const k of Object.keys(env)) if (/^(CLAUDECODE|CLAUDE_CODE_(?!GIT_BASH_PATH)|CLAUDE_PID|AI_AGENT)/.test(k)) delete env[k]; // جلسة Claude لا تُشغَّل داخل أخرى
+  let p;
+  try { p = require('child_process').spawn(cmd.command, cmd.args, { cwd: __dirname, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true }); }
+  catch (e) { return finish(e.message); }
+  p.on('error', (e) => finish(e.message));
+  p.stdout.pipe(log, { end: false }); p.stderr.pipe(log, { end: false });
+  let buf = '';
+  p.stdout.on('data', (d) => {
+    buf += d; const lines = buf.split('\n'); buf = lines.pop();
+    for (const l of lines) addSteps(job.progress, agentSteps(l));
+  });
+  p.stdin.on('error', () => {}); p.stdin.end(cmd.prompt);
+  timer = setTimeout(() => { timedOut = true; if (process.platform === 'win32') require('child_process').spawn('taskkill', ['/pid', String(p.pid), '/T', '/F'], { windowsHide: true }); else p.kill(); }, cmd.timeoutMs);
+  p.on('close', (code) => finish(timedOut ? 'انتهت المهلة' : code === 0 ? '' : 'رمز الخروج ' + code));
+}
 
 /* ---------- روابط المشاركة ---------- */
 async function canShare(user, type, id) {
@@ -652,7 +799,7 @@ async function handleApi(req, res, url, p) {
     if (!dacc.read) return json(res, 403, { error: 'غير مصرّح لك بهذا العرض' });
     if (dact === 'export.html' && method === 'GET') {
       store.audit({ action: 'deck-export-html', by: user.username, id: did });
-      return send(res, 200, standaloneHtml(dk, did), MIME['.html'], { 'Content-Disposition': `attachment; filename="deck-${did}.html"`, 'Cache-Control': 'no-store' });
+      return send(res, 200, standaloneHtml(dk, did), MIME['.html'], { 'Content-Disposition': `attachment; filename="deck-${did}.html"; filename*=UTF-8''${encodeURIComponent(docFileName(dk.title || 'عرض تقديمي') + '.html').replace(/['()]/g, (c) => '%' + c.charCodeAt(0).toString(16))}`, 'Cache-Control': 'no-store' });
     }
     if (dact) {
       if ((method === 'POST' && dact !== 'versions') || (method === 'GET' && dact === 'versions')) return await wfApi(DECK_K, { id: did, act: dact, vnum: dm[3], method, req, res, user, rep: dk, acc: dacc });
@@ -689,6 +836,12 @@ async function handleApi(req, res, url, p) {
     await writeReport(id, data, { owner: user.username, ownerName: user.name, workflow: { status: 'draft' }, history: [{ at: now, by: user.username, byName: user.name, action: 'create', note: '' }], createdAt: now, updatedAt: now });
     store.audit({ action: 'report-create', by: user.username, id });
     return json(res, 201, { id, url: '/reports/' + id + '.html' });
+  }
+  const fm = p.match(/^\/api\/reports\/([a-z0-9-]+)\/feedback(?:\/(audio)(?:\/([^/]+))?)?$/);
+  if (fm) {
+    if (!ID_RE.test(fm[1])) return json(res, 404, { error: 'غير موجود' });
+    if (!WF.access(user, await readReport(fm[1])).read) return json(res, 403, { error: 'غير مصرّح لك بهذا التقرير' });
+    return await feedbackApi(req, res, url, user, fm[1], fm[2], fm[3]);
   }
   const m = p.match(/^\/api\/reports\/([a-z0-9-]+)(?:\/(share|withdraw|approve|return|reopen|owner|comment|archive|unarchive|snapshot|restore|versions)(?:\/(\d+))?)?$/);
   if (!m || !ID_RE.test(m[1])) return json(res, 404, { error: 'غير موجود' });
@@ -729,6 +882,18 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, R.renderPage(d, { config: loadConfig(), id: m[1], workflow: d.workflow, indicators: IND.map() }), MIME['.html'], { 'Cache-Control': 'no-store' });
     }
 
+    // صفحة المراجعة: التقرير نفسه + لوحة ملاحظات (نقر على قسم، كتابة، إملاء صوتي، تسجيل)
+    m = p.match(/^\/review\/([a-z0-9-]+)\.html$/);
+    if (m && req.method === 'GET') {
+      if (!ID_RE.test(m[1])) return send(res, 404, 'غير موجود');
+      const user = userOf(req);
+      if (!user) return redirect(res, '/login.html?next=' + encodeURIComponent(req.url));
+      const d = await readReport(m[1]);
+      if (!WF.access(user, d).read) return page403(res, 'هذا التقرير ليس من تقاريرك ولم يُشارَك معك.');
+      const html = R.renderPage(d, { config: loadConfig(), id: m[1], workflow: d.workflow, indicators: IND.map() }).replace('</body>', '<script src="/js/review.js"></script>\n</body>');
+      return send(res, 200, html, MIME['.html'], { 'Cache-Control': 'no-store' });
+    }
+
     if (p.startsWith('/s/') && (req.method === 'GET' || req.method === 'POST')) return await handleShare(req, res, p);
 
     let dv = p.match(/^\/decks\/([a-z0-9-]+)\.html$/);
@@ -761,5 +926,16 @@ auth.bootstrapAdmin().then((pw) => {
     const line = '='.repeat(64);
     console.log(`\n${line}\n  أول تشغيل: أُنشئ حساب مسؤول محلي احتياطي\n  اسم المستخدم: admin\n  كلمة المرور : ${pw}\n  سجّل الدخول وغيّر كلمة المرور فوراً (أو: node tools/users.js passwd admin)\n${line}\n`);
   }
-  server.listen(PORT, HOST, () => console.log(`http://${HOST}:${PORT}`));
+  server.listen(PORT, HOST, () => { console.log(`http://${HOST}:${PORT}`); agentRecover().catch((e) => console.error('[agent] recover', e.message)); });
 });
+
+// إعادة تشغيل الخادم تقطع أي مهمة جارية (تموت معه عملية Claude)، فتبقى الرسائل على «يعمل الوكيل» إلى الأبد.
+// عند البدء: كل رسالة kind=agent بحالة working تعود «قيد الانتظار» وتُعاد جدولتها تلقائياً.
+async function agentRecover() {
+  const files = (await fs.promises.readdir(FB_DIR).catch(() => [])).filter((f) => /^[a-z0-9-]+\.json$/.test(f));
+  for (const f of files) {
+    const id = f.slice(0, -5);
+    const n = await withFb(id, async (fb) => { let k = 0; for (const c of fb.comments) if (c.kind === 'agent' && c.status === 'working') { c.status = 'open'; c.reply = ''; c.updatedAt = new Date().toISOString(); k++; } return k; });
+    if (n) { console.log(`[agent] ${id}: ${n} interrupted message(s) re-queued`); agentKick(id); }
+  }
+}

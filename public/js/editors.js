@@ -147,7 +147,8 @@ function tableEditor(s) {
       el('div', { class: 'btns' }, importButton(s), btn('إضافة صف', { icon: 'plus', cls: 'sm ghost', onclick: () => { upd(s.id, null, (x) => x.content.rows.push(Array(x.content.headers.length).fill('')), 'structure'); draw(); } }),
         btn('إضافة عمود', { icon: 'plus', cls: 'sm ghost', onclick: () => { upd(s.id, null, (x) => { x.content.headers.push(''); x.content.rows.forEach((r) => r.push('')); }, 'structure'); draw(); } }),
         el('label', { class: 'chk' }, el('input', { type: 'checkbox', checked: c.zebra !== false, onchange: (e) => upd(s.id, null, (x) => { x.content.zebra = e.target.checked; }) }), 'تظليل الصفوف بالتناوب'),
-        el('label', { class: 'chk', title: 'يلوّن الخلايا الرقمية حسب قيمتها (الأعلى أغمق)' }, el('input', { type: 'checkbox', checked: !!c.heat, onchange: (e) => upd(s.id, null, (x) => { x.content.heat = e.target.checked; }) }), 'خريطة حرارية (تلوين الأرقام)')),
+        el('label', { class: 'chk', title: 'يلوّن الخلايا الرقمية حسب قيمتها (الأعلى أغمق)' }, el('input', { type: 'checkbox', checked: !!c.heat, onchange: (e) => upd(s.id, null, (x) => { x.content.heat = e.target.checked; }) }), 'خريطة حرارية (تلوين الأرقام)'),
+        el('label', { class: 'chk', title: 'الرقم الموجب (+) بالأخضر الداكن والسالب (−) بالأحمر الداكن، وكل الأرقام عريضة' }, el('input', { type: 'checkbox', checked: !!c.signs, onchange: (e) => upd(s.id, null, (x) => { x.content.signs = e.target.checked; }) }), 'تلوين الموجب والسالب')),
       el('p', { class: 'tip' }, 'انسخ جدولاً من Excel والصقه في أي خلية وسيتوزع تلقائياً.'));
   };
   draw();
@@ -412,6 +413,8 @@ export function sectionEditor(s) {
     s.type === 'pagebreak' ? null : field('عنوان القسم', textInput(s.title, (v) => { upd(s.id, 'title', (x) => { x.title = v; }, 'titles'); const h = document.querySelector('.ed-head h2'); if (h) h.textContent = v || info.name; }, { ph: 'مثال: ' + info.name })),
     body,
     ['pagebreak', 'text', 'callout'].includes(s.type) ? null : el('div', { class: 'two' }, field('مصدر البيانات (اختياري)', textInput(s.source || '', (v) => upd(s.id, 'src', (x) => { x.source = v; }), { ph: 'مثال: النظام المالي' })), field('آخر تحديث للأرقام', textInput(s.asOf || '', (v) => upd(s.id, 'asof', (x) => { x.asOf = v; }), { type: 'date' }))),
+    ['chart', 'echart', 'table', 'compare'].includes(s.type) ? field('التعليق العلمي (اختياري)', el('textarea', { rows: 4, 'aria-label': 'التعليق العلمي', placeholder: 'ماذا يعرض الشكل، وماذا يقيس كل محور ووحدته، والفترة وعدد الحالات، وكيف يُقرأ.', oninput: (e) => upd(s.id, 'cap', (x) => { x.caption = e.target.value; }) }, s.caption || ''),
+      'يُرقَّم تلقائياً («شكل ١» تحت الرسم، «جدول ١» فوق الجدول) كما في الأوراق العلمية.') : null,
     s.type === 'pagebreak' ? null : field('أيقونة بجانب العنوان (اختياري)', iconButton(s.icon || '', (v) => upd(s.id, null, (x) => { x.icon = v; }), { title: 'اختيار أيقونة للقسم', dialogTitle: 'أيقونة القسم' }), 'تظهر بجوار عنوان القسم في التقرير.'),
     s.type === 'pagebreak' ? null : field('عرض القسم في الصفحة', segmented([['full', 'عرض كامل'], ['half', 'نصف العرض']], s.width, (v) => upd(s.id, null, (x) => { x.width = v; }, 'structure'), 'عرض القسم'), 'القسمان المتجاوران بنصف العرض يُعرضان جنباً إلى جنب.'));
 }

@@ -1,0 +1,16 @@
+// wrangler.jsonc [deploys the reports app to Cloudflare: Worker (password gate) + Assets (public/) + one SQLite Durable Object (server.js and its files)]
+{
+  "name": "hadiyah-reports",
+  "main": "worker.js",
+  "compatibility_date": "2025-09-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "assets": { "directory": "../public", "binding": "ASSETS", "run_worker_first": true, "html_handling": "none" },
+  "durable_objects": { "bindings": [{ "name": "APP", "class_name": "App" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["App"] }],
+  // server.js and lib/ use node:fs and node:http; here they are served by the two shims
+  "alias": { "fs": "./shim-fs.js", "http": "./shim-http.js" },
+  "define": { "__dirname": "\"/app\"" },
+  "rules": [{ "type": "Text", "globs": ["**/*.html"], "fallthrough": true }],
+  "observability": { "enabled": true }
+}

@@ -8,7 +8,7 @@ const path = require('path');
 
 const p = spawn(process.execPath, [path.join(__dirname, 'server.js')], { env: process.env, stdio: ['pipe', 'pipe', 'inherit'] });
 let buf = '', n = 0; const wait = new Map();
-p.stdout.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const m = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1); wait.get(m.id)(m); } });
+p.stdout.setEncoding('utf8'); p.stdout.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const m = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1); wait.get(m.id)(m); } });
 const rpc = (method, params) => new Promise((ok) => { const id = ++n; wait.set(id, ok); p.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n'); });
 const call = async (name, args) => { const r = (await rpc('tools/call', { name, arguments: args })).result; assert(!r.isError, name + ': ' + r.content[0].text); return JSON.parse(r.content[0].text); };
 

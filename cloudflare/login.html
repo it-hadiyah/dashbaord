@@ -1,0 +1,26 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>نظام التقارير — هدية</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;700&display=swap">
+<style>
+:root{--bg:#F6F7F6;--surface:#fff;--fg:#25302F;--muted:#5E6A68;--line:#E2E3E2;--brand:#00746B;--gold:#CEB26B;--err:#B3261E}
+@media (prefers-color-scheme:dark){:root{--bg:#161C1E;--surface:#1F2629;--fg:#E6EAE9;--muted:#9AA6A4;--line:#323B3F;--brand:#00A195;--err:#F2B8B5}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--fg);font-family:"IBM Plex Sans Arabic",Tahoma,sans-serif;letter-spacing:0!important;padding:16px}
+form{background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--gold);border-radius:12px;padding:28px 24px;width:min(380px,100%);display:flex;flex-direction:column;gap:12px}
+h1{margin:0;font-size:1.25rem}
+p{margin:0;color:var(--muted);font-size:.9rem}
+input{font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
+input:focus-visible,button:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+button{font:inherit;font-weight:700;padding:10px;border:0;border-radius:8px;background:var(--brand);color:#fff;cursor:pointer}
+.err{display:__ERR__;color:var(--err);font-size:.88rem}
+</style></head><body>
+<form method="post" action="/__gate">
+  <h1>نظام التقارير — إدارة الابتكار والتطوير</h1>
+  <p>جمعية هدية الحاج والمعتمر — Reports</p>
+  <label for="p">كلمة المرور / Password</label>
+  <input id="p" name="p" type="password" autocomplete="current-password" required autofocus>
+  <input type="hidden" name="next" value="__NEXT__">
+  <span class="err" role="alert">كلمة المرور غير صحيحة / Wrong password</span>
+  <button type="submit">دخول / Enter</button>
+</form>
+</body></html>

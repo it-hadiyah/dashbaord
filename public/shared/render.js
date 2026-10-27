@@ -66,6 +66,20 @@
   // الناتج من ECharts نفسه (النصوص مُهرّبة)، ومع ذلك نزيل أي سكربت/نمط/كائن أجنبي/معالج أحداث/رابط خارجي
   const cleanSvg = (s) => s.replace(/<(script|style|foreignObject)\b[\s\S]*?<\/\1\s*>/gi, '').replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*')/gi, '')
     .replace(/\s(?:xlink:)?href\s*=\s*"(?!#|data:image\/(?:png|jpe?g|gif|webp);base64,)[^"]*"/gi, '');
+  // اتجاه عربي افتراضي: أول فئة على اليمين، ومحور القيم يمين، والعنوان ومفتاح الألوان يمين؛ ما يحدده المستخدم صراحةً لا يُمس، و"rtl": false يلغي ذلك
+  function rtlOption(opt) {
+    if (opt.rtl === false) { const o2 = Object.assign({}, opt); delete o2.rtl; return o2; }
+    const o2 = Object.assign({}, opt); delete o2.rtl;
+    const many = (v, f) => (Array.isArray(v) ? v.map(f) : v && typeof v === 'object' ? f(v, 0) : v);
+    if (o2.xAxis) o2.xAxis = many(o2.xAxis, (a) => ('inverse' in a ? a : Object.assign({}, a, { inverse: true })));
+    if (o2.yAxis) o2.yAxis = many(o2.yAxis, (a, i) => ('position' in a ? a : Object.assign({}, a, { position: i === 0 ? 'right' : 'left' })));
+    if ((o2.xAxis || o2.yAxis) && !o2.grid) o2.grid = { containLabel: true, left: 16, right: 16 };
+    const side = (x) => (x && typeof x === 'object' && !('left' in x) && !('right' in x) ? Object.assign({}, x, { right: 0 }) : x);
+    if (o2.title) o2.title = many(o2.title, side);
+    if (o2.legend) o2.legend = many(o2.legend, (l) => Object.assign({ align: 'right' }, side(l)));
+    if (o2.visualMap) o2.visualMap = many(o2.visualMap, side);
+    return o2;
+  }
   function echartSvg(c, o) {
     o = o || {};
     const p = parseEchart(c); if (p.err) return { err: p.err };
@@ -75,7 +89,7 @@
     try {
       chart = ec.init(null, o.theme || 'hadiyah', { renderer: 'svg', ssr: true, width: o.width || 680, height: H });
       chart.setOption({ series: [] });
-      const opt = Object.assign({}, p.opt, { animation: false }), pal = opt.color || chart.getOption().color || [];
+      const opt = Object.assign({}, rtlOption(p.opt), { animation: false }), pal = opt.color || chart.getOption().color || [];
       // سانكي يلوّن العقد بتدرّج خطي بين ألوان اللوحة (ألوان خارج الهوية)؛ نعطي كل عقدة لوناً من اللوحة بالترتيب ما لم يحدد المستخدم لونها
       const paint = (ns) => (Array.isArray(ns) && pal.length ? ns.map((n, i) => (n && n.itemStyle && n.itemStyle.color ? n : Object.assign({}, n, { itemStyle: Object.assign({}, n && n.itemStyle, { color: pal[i % pal.length] }) }))) : ns);
       if (opt.series) opt.series = [].concat(opt.series).map((x) => (x && x.type === 'sankey' ? Object.assign({}, x, x.data ? { data: paint(x.data) } : { nodes: paint(x.nodes) }) : x));
@@ -97,22 +111,28 @@
     const unit = c.unit ? E(c.unit) : '';
     const max = Math.max(...data.map((d) => d.value), 1);
     const W = 480, H = 250, kind = c.kind;
+    // تسمية تحت العمود: إن ضاق العمود (أقل من ٦٠ بكسل) تُكسر التسمية على سطرين بدل أن تتراكب مع جارتها
+    const xLabel = (label, cx, y, step) => {
+      const w = String(label).split(' ');
+      if (step >= 60 || w.length < 2) return `<text class="l" x="${cx.toFixed(1)}" y="${y}" text-anchor="middle">${E(short(label, 12))}</text>`;
+      return `<text class="l" x="${cx.toFixed(1)}" y="${y - 7}" text-anchor="middle"><tspan x="${cx.toFixed(1)}">${E(short(w[0], 10))}</tspan><tspan x="${cx.toFixed(1)}" dy="13">${E(short(w.slice(1).join(' '), 10))}</tspan></text>`;
+    };
     const grid = (t, ih, l, r) => [0.25, 0.5, 0.75, 1].map((p) => `<line class="gl" x1="${l}" x2="${W - r}" y1="${t + ih - ih * p}" y2="${t + ih - ih * p}"/>`).join('');
 
     if (kind === 'bar') {
       const p = { l: 14, r: 14, t: 26, b: 40 }, iw = W - p.l - p.r, ih = H - p.t - p.b, step = iw / data.length, bw = Math.min(64, step * 0.62);
       const bars = data.map((d, i) => {
-        const h = (d.value / max) * ih, x = p.l + i * step + (step - bw) / 2, y = p.t + ih - h;
+        const h = (d.value / max) * ih, x = p.l + (data.length - 1 - i) * step + (step - bw) / 2, y = p.t + ih - h;   // من اليمين لليسار
         return `<rect class="bar s0" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(h, 0).toFixed(1)}" rx="4"/>
           <text class="v" x="${(x + bw / 2).toFixed(1)}" y="${(y - 6).toFixed(1)}" text-anchor="middle">${E(fmt(d.value))}${unit}</text>
-          <text class="l" x="${(x + bw / 2).toFixed(1)}" y="${H - 16}" text-anchor="middle">${E(short(d.label, 12))}</text>`;
+          ${xLabel(d.label, x + bw / 2, H - 16, step)}`;
       }).join('');
       return `<svg viewBox="0 0 ${W} ${H}" role="img">${grid(p.t, ih, p.l, p.r)}<line class="ax" x1="${p.l}" x2="${W - p.r}" y1="${p.t + ih}" y2="${p.t + ih}"/>${bars}</svg>`;
     }
 
     if (kind === 'line' || kind === 'area') {
       const p = { l: 30, r: 30, t: 28, b: 40 }, iw = W - p.l - p.r, ih = H - p.t - p.b, step = data.length > 1 ? iw / (data.length - 1) : 0;
-      const pts = data.map((d, i) => [p.l + (data.length > 1 ? i * step : iw / 2), p.t + ih - (d.value / max) * ih]);
+      const pts = data.map((d, i) => [p.l + (data.length > 1 ? (data.length - 1 - i) * step : iw / 2), p.t + ih - (d.value / max) * ih]);   // من اليمين لليسار
       const line = pts.map((q) => q.map((n) => n.toFixed(1)).join(',')).join(' ');
       const area = kind === 'area' ? `<polygon class="area s0" points="${p.l},${p.t + ih} ${line} ${pts[pts.length - 1][0].toFixed(1)},${p.t + ih}"/>` : '';
       const dots = data.map((d, i) => `<circle class="dot s0" cx="${pts[i][0].toFixed(1)}" cy="${pts[i][1].toFixed(1)}" r="4.5"/>
@@ -134,7 +154,7 @@
 
     if (kind === 'gauge') {
       const v = data[0].value, mx = num(c.max) > 0 ? num(c.max) : 100, ratio = Math.max(0, Math.min(1, v / mx));
-      return `<svg viewBox="0 0 200 138" role="img"><path class="gg-bg" d="M20 100 A80 80 0 0 1 180 100" pathLength="100"/><path class="gg-fg" d="M20 100 A80 80 0 0 1 180 100" pathLength="100" stroke-dasharray="${(ratio * 100).toFixed(2)} 100"/><text class="big" x="100" y="94" text-anchor="middle">${E(fmt(v))}${unit}</text><text class="l" x="20" y="116" text-anchor="middle">0</text><text class="l" x="180" y="116" text-anchor="middle">${E(fmt(mx))}</text><text class="l" x="100" y="132" text-anchor="middle">${E(data[0].label)}</text></svg>`;
+      return `<svg viewBox="0 0 200 138" role="img"><path class="gg-bg" d="M180 100 A80 80 0 0 0 20 100" pathLength="100"/><path class="gg-fg" d="M180 100 A80 80 0 0 0 20 100" pathLength="100" stroke-dasharray="${(ratio * 100).toFixed(2)} 100"/><text class="big" x="100" y="94" text-anchor="middle">${E(fmt(v))}${unit}</text><text class="l" x="180" y="116" text-anchor="middle">${E(fmt(0))}</text><text class="l" x="20" y="116" text-anchor="middle">${E(fmt(mx))}</text><text class="l" x="100" y="132" text-anchor="middle">${E(data[0].label)}</text></svg>`;
     }
 
     if (kind === 'radar') {
@@ -169,8 +189,8 @@
       const p = { l: 14, r: 14, t: 28, b: 40 }, iw = W - p.l - p.r, ih = H - p.t - p.b, step = iw / steps.length, bw = Math.min(46, step * 0.64);
       const y = (v) => p.t + ih - ((v - lo) / (hi - lo || 1)) * ih;
       const bars = steps.map((s, i) => {
-        const x = p.l + i * step + (step - bw) / 2, top = y(Math.max(s.from, s.to)), h = Math.max(1.5, Math.abs(y(s.from) - y(s.to)));
-        const conn = i < steps.length - 1 ? `<line class="wf-c" x1="${(x + bw).toFixed(1)}" x2="${(x + step).toFixed(1)}" y1="${y(s.to).toFixed(1)}" y2="${y(s.to).toFixed(1)}"/>` : '';
+        const x = p.l + (steps.length - 1 - i) * step + (step - bw) / 2, top = y(Math.max(s.from, s.to)), h = Math.max(1.5, Math.abs(y(s.from) - y(s.to)));   // من اليمين لليسار
+        const conn = i < steps.length - 1 ? `<line class="wf-c" x1="${(x - step + bw).toFixed(1)}" x2="${x.toFixed(1)}" y1="${y(s.to).toFixed(1)}" y2="${y(s.to).toFixed(1)}"/>` : '';
         const txt = s.kind === 'tot' ? fmt(s.val) : (s.val >= 0 ? '+' : '−') + fmt(Math.abs(s.val));
         return `${conn}<rect class="bar wf-${s.kind}" x="${x.toFixed(1)}" y="${top.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="3"/><text class="v" x="${(x + bw / 2).toFixed(1)}" y="${(top - 5).toFixed(1)}" text-anchor="middle">${E(txt)}${unit}</text><text class="l" x="${(x + bw / 2).toFixed(1)}" y="${H - 16}" text-anchor="middle">${E(short(s.label, 11))}</text>`;
       }).join('');
@@ -198,9 +218,9 @@
     const L = c.labels || {}, W = 480, H = 270, p = { l: 14, r: 14, t: 44, b: 40 }, iw = W - p.l - p.r, ih = H - p.t - p.b;
     const max = Math.max(...items.flatMap((r) => [Math.max(r.prev, 0), Math.max(r.curr, 0)]), 1), step = iw / items.length, bw = Math.min(40, step * 0.34);
     const bars = items.map((r, i) => {
-      const cx = p.l + i * step + step / 2;
+      const cx = p.l + (items.length - 1 - i) * step + step / 2;   // من اليمين لليسار
       const one = (v, x, cls) => { const h = (Math.max(v, 0) / max) * ih, y = p.t + ih - h; return `<rect class="bar ${cls}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="3"/><text class="v" x="${(x + bw / 2).toFixed(1)}" y="${(y - 5).toFixed(1)}" text-anchor="middle">${E(C.fmtNum(v))}</text>`; };
-      return one(r.prev, cx - bw - 2, 's1') + one(r.curr, cx + 2, 's0') + `<text class="l" x="${cx.toFixed(1)}" y="${H - 16}" text-anchor="middle">${E(short(r.label, 14))}</text>`;
+      return one(r.curr, cx + 2, 's0') + one(r.prev, cx - bw - 2, 's1') + `<text class="l" x="${cx.toFixed(1)}" y="${H - 16}" text-anchor="middle">${E(short(r.label, 14))}</text>`;
     }).join('');
     const legend = `<rect class="bar s1" x="${W - 150}" y="8" width="12" height="12" rx="2"/><text class="l" x="${W - 154}" y="19" text-anchor="end">${E(short(L.prev || 'السابقة', 16))}</text><rect class="bar s0" x="${W - 14 - 12}" y="8" width="12" height="12" rx="2"/><text class="l" x="${W - 30}" y="19" text-anchor="end">${E(short(L.curr || 'الحالية', 16))}</text>`;
     return `<svg viewBox="0 0 ${W} ${H}" role="img">${legend}${[0.5, 1].map((q) => `<line class="gl" x1="${p.l}" x2="${W - p.r}" y1="${p.t + ih - ih * q}" y2="${p.t + ih - ih * q}"/>`).join('')}<line class="ax" x1="${p.l}" x2="${W - p.r}" y1="${p.t + ih}" y2="${p.t + ih}"/>${bars}</svg>`;
@@ -245,8 +265,15 @@
   function makeRenderer(report, ctx) {
     ctx = ctx || {};
     const opts = Object.assign({}, T.DEFAULT_OPTIONS, report.options || {});
-    const map = opts.arabicDigits ? (s) => s.replace(/[0-9]/g, (d) => AR_DIGITS[d]) : null;
+    // Latin names keep their digits (HGX B200, RTX PRO 6000, GLM-5.3, file names); other digits become Arabic-Indic
+    // web addresses keep their digits too, so a URL copied from the report still opens
+    const map = opts.arabicDigits ? (s) => s.replace(/https?:\/\/[^\s<>"]+|[A-Za-z][\w.\-\/+]*(?:[ ]+[\w.\-\/+]*\d[\w.\-\/+]*)*|[0-9]/g, (m) => (m.length === 1 && AR_DIGITS[m]) || m) : null;
     const E = (v) => { const s = escRaw(v); return map ? map(s) : s; };
+    // opt-in numbered references (options.refs): "[12]" in visible text links to /evidence/<report id>.html#ref-12,
+    // a page built outside the app. Applied to escaped text only, never inside attributes.
+    const refHref = opts.refs && SLUG.test(String(report.id || '')) ? `/evidence/${report.id}.html` : '';
+    // "==text==" in visible text = yellow highlight (new or changed lines for the reviewer); escaped text only, never attributes
+    const R = (h) => (h = h.replace(/==([^=<>][^<>]*?)==/g, '<mark>$1</mark>'), refHref ? h.replace(/\[([0-9٠-٩]{1,3})\]/g, (m, n) => `<sup class="ref"><a href="${refHref}#ref-${n.replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 0x660)}" target="_blank" rel="noopener">${n}</a></sup>`) : h);
     const cfg = ctx.config || {};
     // سمة ECharts: الرسمية لهدية (قالب الهوية أو لوحة هدية)، وإلا ألوان لوحة التقرير
     const ecTheme = () => {
@@ -258,17 +285,28 @@
     function body(s) {
       const c = s.content || {};
       switch (s.type) {
-        case 'text': return `<div class="rt" data-split>${sanitize(c, map)}</div>`;
+        case 'text': return `<div class="rt" data-split>${R(sanitize(c, map))}</div>`;
         case 'list': {
           const tag = c.ordered ? 'ol' : 'ul';
-          return `<${tag} class="lst" data-split>${(c.items || []).filter((i) => String(i).trim()).map((i) => `<li>${E(i)}</li>`).join('')}</${tag}>`;
+          return `<${tag} class="lst" data-split>${(c.items || []).filter((i) => String(i).trim()).map((i) => `<li>${R(E(i))}</li>`).join('')}</${tag}>`;
         }
         case 'table': {
           const heads = (c.headers || []).map((h) => `<th>${E(h)}</th>`).join('');
           const body = (c.rows || []).filter((r) => r.some((x) => String(x).trim()));
           let lo = Infinity, hi = -Infinity;
           if (c.heat) body.forEach((r) => r.forEach((x, j) => { const n = j > 0 ? C.toNum(x) : null; if (n !== null) { lo = Math.min(lo, n); hi = Math.max(hi, n); } }));
-          const cell = (x, j) => { const n = c.heat && j > 0 ? C.toNum(x) : null; if (n === null || hi <= lo) return `<td>${E(x)}</td>`; const p = Math.round(8 + 82 * ((n - lo) / (hi - lo))); return `<td class="hm" style="background:color-mix(in srgb, var(--a) ${p}%, #fff);color:${p > 52 ? '#fff' : '#17212c'}">${E(x)}</td>`; };
+          // signs: «+» or a column marked in c.signs and above zero → dark green; «−», «-» or «(…)» → dark red; other numbers bold
+          const SG = Array.isArray(c.signs) ? c.signs : [];
+          const sgOf = (x, j) => {
+            if (!c.signs) return '';
+            const t = String(x).replace(/\[[^\]]*\]/g, '').trim();           // reference markers [12] don't count
+            if (/^[−\-–]\s*[\d٠-٩]|^\(\s*[\d٠-٩]/.test(t)) return 'sg-neg';
+            if (/^[+＋]\s*[\d٠-٩]/.test(t)) return 'sg-pos';
+            const n = C.toNum(t.replace(/[−–]/g, '-'));
+            if (n === null) return '';
+            return SG.includes(j) && n > 0 ? 'sg-pos' : SG.includes(j) && n < 0 ? 'sg-neg' : 'sg-num';
+          };
+          const cell = (x, j) => { const n = c.heat && j > 0 ? C.toNum(x) : null; if (n === null || hi <= lo) { const k = sgOf(x, j); return `<td${k ? ` class="${k}"` : ''}>${R(E(x))}</td>`; } const p = Math.round(8 + 82 * ((n - lo) / (hi - lo))); return `<td class="hm" style="background:color-mix(in srgb, var(--a) ${p}%, #fff);color:${p > 52 ? '#fff' : '#17212c'}">${E(x)}</td>`; };
           const rows = body.map((r) => `<tr>${r.map(cell).join('')}</tr>`).join('');
           return `<div class="tw"><table class="tbl${c.zebra === false || c.heat ? '' : ' zebra'}${c.heat ? ' heat' : ''}"><thead><tr>${heads}</tr></thead><tbody data-split>${rows}</tbody></table></div>`;
         }
@@ -278,7 +316,7 @@
             const t = String(k.trend || '').trim(), down = /^[-−]/.test(t);
             const trend = t ? `<em class="${down ? 'dn' : 'up'}"><span aria-hidden="true">${down ? '▼' : '▲'}</span> <bdi>${E(t.replace(/^[-−+]/, ''))}</bdi></em>` : '';
             const ic = iconUrl(k.icon) ? `<img class="kpi-ic" src="${iconUrl(k.icon)}" alt="">` : '';
-            return `<div class="kpi">${ic}<span class="kl">${E(k.label)}</span><b class="kv"><bdi>${E(k.value)}</bdi></b>${trend}</div>`;
+            return `<div class="kpi">${ic}<span class="kl">${R(E(k.label))}</span><b class="kv"><bdi>${E(k.value)}</bdi></b>${trend}</div>`;
           }).join('')}</div>`;
         }
         case 'chart': return `<figure class="chart ck-${escRaw(c.kind || 'bar')}">${chartSvg(c, E)}</figure>`;
@@ -303,7 +341,7 @@
           const head = months.map((m, i) => `<span style="right:${pctx(m.getTime())}%;width:${(((i + 1 < months.length ? months[i + 1].getTime() : end) - m.getTime()) / total * 100).toFixed(3)}%">${E(nm(m))}</span>`).join('');
           const rows = items.map((i) => {
             const s = Date.parse(i.start), f = Date.parse(i.end) + DAY, pr = Math.max(0, Math.min(100, C.toNum(i.progress) || 0));
-            return `<div class="g-name"><b>${E(i.name)}</b>${i.owner ? `<small>${E(i.owner)}</small>` : ''}</div><div class="g-track"><i class="g-bar" style="right:${pctx(s)}%;width:${(((f - s) / total) * 100).toFixed(3)}%"><b style="width:${pr}%"></b><em>${pr ? E(pr + '%') : ''}</em></i></div>`;
+            return `<div class="g-name"><b>${R(E(i.name))}</b>${i.owner ? `<small>${E(i.owner)}</small>` : ''}</div><div class="g-track"><i class="g-bar" style="right:${pctx(s)}%;width:${(((f - s) / total) * 100).toFixed(3)}%"><b style="width:${pr}%"></b><em>${pr ? E(pr + '%') : ''}</em></i></div>`;
           }).join('');
           const today = Date.now(), tl = today >= start && today < end ? `<i class="g-today" style="right:${pctx(today)}%"></i>` : '';
           return `<div class="gantt"><div class="g-corner"></div><div class="g-head">${head}</div>${rows}${tl ? `<div class="g-ov">${tl}</div>` : ''}</div>`;
@@ -338,7 +376,7 @@
           const r = echartSvg(c, { width: s.width === 'half' ? 340 : 680, theme: ecTheme(), map });
           return r.svg ? `<figure class="chart echart">${r.svg}</figure>` : `<div class="call tone-warn ec-err" role="alert"><p>${E(r.err)}</p></div>`;
         }
-        case 'callout': return `<div class="call tone-${['info', 'success', 'warn'].includes(c.tone) ? c.tone : 'info'}"><p>${E(c.text).replace(/\r?\n/g, '<br>')}</p></div>`;
+        case 'callout': return `<div class="call tone-${['info', 'success', 'warn'].includes(c.tone) ? c.tone : 'info'}"><p>${R(E(c.text)).replace(/\r?\n/g, '<br>')}</p></div>`;
         default: return '';
       }
     }
@@ -346,12 +384,26 @@
     function sourceNote(s) {
       const src = String(s.source || '').trim(), d = isoOk(s.asOf) ? s.asOf : '';
       if (!src && !d) return '';
-      return `<p class="src-note">${src ? `المصدر: ${E(src)}` : ''}${src && d ? ' · ' : ''}${d ? `آخر تحديث: <bdi>${E(d)}</bdi>` : ''}</p>`;
+      return `<p class="src-note">${src ? `المصدر: ${R(E(src))}` : ''}${src && d ? ' · ' : ''}${d ? `آخر تحديث: <bdi>${E(d)}</bdi>` : ''}</p>`;
+    }
+
+    // ترقيم علمي: الرسوم «شكل n» وتعليقها تحتها، والجداول «جدول n» وتعليقها فوقها (العرف في الأوراق العلمية)
+    const FIG = ['chart', 'echart'], TAB = ['table', 'compare'];
+    let figN = 0, tabN = 0;
+    function capNote(s, n, word) {
+      const cap = String(s.caption || '').trim();
+      return cap ? `<p class="fig-cap"><b>${word} ${n}.</b> ${R(E(cap)).replace(/\r?\n/g, '<br>')}</p>` : '';
     }
 
     function section(s, i) {
       s = applyRef(s, ctx.indicators);
       if (s.visible === false) return '';
+      if ((FIG.includes(s.type) || TAB.includes(s.type)) && !isEmptySection(s)) {   // الفارغ يمرّ إلى العنصر النائب كما كان
+        const fig = FIG.includes(s.type), n = fig ? ++figN : ++tabN, word = fig ? 'شكل' : 'جدول', w = s.width === 'half' ? 'half' : 'full';
+        const title = `<h2 class="bt"><span class="fig-n">${word} ${n}:</span> ${E(s.title || '')}</h2>`;
+        const inner = fig ? `${title}${body(s)}${capNote(s, n, word)}${sourceNote(s)}` : `${title}${capNote(s, n, word)}${body(s)}${sourceNote(s)}`;
+        return `<section class="blk b-${s.type} w-${w}" data-sid="${escRaw(s.id)}" data-title="${escRaw(s.title)}">${inner}</section>`;
+      }
       if (s.type === 'pagebreak') return `<div class="blk pb" data-sid="${escRaw(s.id)}"></div>`;
       const empty = isEmptySection(s);
       if (empty && !ctx.preview) return '';
@@ -399,6 +451,7 @@
     }
 
     function source() {
+      figN = 0; tabN = 0;
       const secs = (report.sections || []).map(section).join('') + stamp();
       const footer = opts.footerText || cfg.footerText || '';
       return `${cover()}
@@ -437,7 +490,7 @@
 <link rel="stylesheet" href="/css/components.css">
 ${ctx.allowPrint === false ? '<style>@media print{body{display:none}}</style>' : ''}
 </head>
-<body class="${a.cls} view" style="${a.style}" data-rid="${id}">
+<body class="${a.cls} view" style="${a.style}" data-rid="${id}" data-doc-title="${escRaw(report.title || 'تقرير')}">
 <div class="viewbar noprint">
   <div class="vb-title"><strong>${escRaw(report.title || 'تقرير')}</strong><span id="pcount"></span><span id="vb-status" class="chip-status"></span></div>
   <div class="vb-actions" id="vb-actions">
@@ -449,6 +502,7 @@ ${ctx.allowPrint === false ? '<style>@media print{body{display:none}}</style>' :
 <div id="src" hidden>${r.source()}</div>
 <div id="pages" class="pages"></div>
 ${ctx.shared ? '' : '<script src="/js/guard.js"></script>'}
+<script src="/shared/filename.js"></script>
 <script src="/js/paginate.js"></script>
 ${ctx.shared ? '' : '<script type="module" src="/js/viewbar.js"></script>'}
 </body>
