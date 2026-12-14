@@ -8,7 +8,8 @@
   'use strict';
 
   const PALETTES = {
-    hadiyah: { a: '#007f73', d: '#005a52', s: '#e0f4f1', x: '#02a999', name: 'هدية' },
+    // الألوان الرسمية (دليل الهوية ص14): a أخضر داكن، d الحبري (أغمق لون رسمي)، s الرمادي، x الأخضر؛ series ألوان الرسوم
+    hadiyah: { a: '#00746B', d: '#3C454E', s: '#E2E3E2', x: '#00A195', series: ['#00746B', '#00A195', '#CEB26B', '#84D3A4', '#3C454E', '#E0C890'], name: 'هدية' },
     green: { a: '#1f7a5c', d: '#145a43', s: '#e6f4ee', x: '#3cc79a', name: 'أخضر الجمعية' },
     navy: { a: '#23406e', d: '#16294a', s: '#e8eef8', x: '#5b8fd9', name: 'كحلي' },
     teal: { a: '#0f766e', d: '#0b524d', s: '#e0f2f1', x: '#2dd4bf', name: 'تركوازي' },
@@ -29,11 +30,25 @@
     image: { name: 'صورة / شعار', icon: 'image', desc: 'رفع صورة مع تعليق' },
     calc: { name: 'حسابات تلقائية', icon: 'calculator', desc: 'أدخل أرقاماً ويُحسب المتبقي والنسب' },
     compare: { name: 'مقارنة بين فترتين', icon: 'compare', desc: 'السنة الماضية مقابل الحالية بنسبة التغيّر' },
+    echart: { name: 'رسم ECharts متقدم', icon: 'chart', desc: 'سانكي، خريطة شجرية، تقويم حراري… بإعداد JSON' },
     callout: { name: 'ملاحظة بارزة', icon: 'callout', desc: 'تنبيه أو خلاصة مميزة' },
     pagebreak: { name: 'فاصل صفحة', icon: 'pagebreak', desc: 'بدء صفحة جديدة' },
   };
 
   const TYPES = Object.keys(BLOCKS);
+
+  // قوالب بداية لقسم ECharts: هياكل بقيم صفرية/فارغة يملؤها المستخدم — لا أرقام مخترعة. الألوان من سمة الهوية (لا تُحدد هنا)
+  const J = (o) => JSON.stringify(o, null, 2);
+  const ECHART_PRESETS = [
+    { id: 'sankey', name: 'تدفق (سانكي)', desc: 'من أين يأتي المال وإلى أين يذهب', option: () => J({ series: [{ type: 'sankey', left: 120, right: 160, nodeGap: 12,
+      data: [{ name: 'مصدر ١' }, { name: 'مصدر ٢' }, { name: 'برنامج ١' }, { name: 'برنامج ٢' }],
+      links: [{ source: 'مصدر ١', target: 'برنامج ١', value: 0 }, { source: 'مصدر ١', target: 'برنامج ٢', value: 0 }, { source: 'مصدر ٢', target: 'برنامج ١', value: 0 }, { source: 'مصدر ٢', target: 'برنامج ٢', value: 0 }] }] }) },
+    { id: 'treemap', name: 'خريطة شجرية', desc: 'الجزء من الكل مع فئات فرعية', option: () => J({ series: [{ type: 'treemap', top: 0, left: 0, right: 0, bottom: 0,
+      data: [{ name: 'بند ١', children: [{ name: 'بند ١-أ', value: 0 }, { name: 'بند ١-ب', value: 0 }] }, { name: 'بند ٢', value: 0 }, { name: 'بند ٣', value: 0 }] }] }) },
+    { id: 'calendar', name: 'تقويم حراري', desc: 'قيمة لكل يوم (مثل التبرعات اليومية أو الزيارات)', option: () => J({ visualMap: { type: 'piecewise', min: 0, max: 100, splitNumber: 4, orient: 'horizontal', left: 'center', bottom: 0 },
+      calendar: { range: String(new Date().getFullYear()), top: 30, left: 40, right: 20, cellSize: ['auto', 16], dayLabel: { firstDay: 6, nameMap: 'ar' }, monthLabel: { nameMap: 'ar' } },
+      series: [{ type: 'heatmap', coordinateSystem: 'calendar', data: [] }] }), hint: 'أضف أياماً في data بالشكل ["2026-01-31", 120] واضبط max في visualMap على أعلى قيمة.' },
+  ];
 
   // وصفات جاهزة لقسم الحسابات (الحروف A, B, C... ثابتة لكل بند وتُستخدم في العمليات)
   const inp = (key, label, extra) => Object.assign({ key, label, kind: 'input', value: '', unit: '', fmt: 'number' }, extra || {});
@@ -70,6 +85,7 @@
       case 'calc': return { style: 'table', rows: CALC_RECIPES[(preset && preset.recipe) || 'budget'].rows() };
       case 'compare': return defaultCompare();
       case 'callout': return { tone: 'info', text: '' };
+      case 'echart': return { option: (preset && preset.option) || '', height: '360' };
       default: return {};
     }
   }
@@ -102,6 +118,19 @@
   const NOTE = 'المصدر وتاريخ آخر تحديث: ';
 
   const TEMPLATES = [
+    { // identity: خط IBM Plex Sans Arabic وحده وأوزان 400/500/700 وألوان دليل الهوية فقط (فئة idn في report.css)
+      coverIcon: 'ornament', id: 'hadiyah-identity', name: 'التقرير الرسمي بهوية هدية', category: 'إدارية', cover: 'hero', palette: 'hadiyah', head: 'bar', identity: true,
+      desc: 'القالب الرسمي بخط وألوان دليل الهوية: ملخص ومؤشرات ورسم وجدول وخط زمني وتوصيات.', toc: false, closing: true,
+      sampleTitle: 'التقرير الرسمي', sampleSub: 'جمعية هدية الحاج والمعتمر الخيرية',
+      sections: [
+        sec('text', 'الملخص التنفيذي', 'لخّص أهم ما في التقرير في فقرة قصيرة.', { sample: '<p>حققت الجمعية خلال الفترة معظم مستهدفاتها، مع نمو في عدد المستفيدين وتحسن في كفاءة التشغيل.</p>' }),
+        sec('kpi', 'المؤشرات الرئيسية', 'أدخل أهم 3 إلى 4 مؤشرات مع نسبة التغيّر.', { labels: ['المستفيدون', 'البرامج', 'المتطوعون', 'نسبة الإنجاز'], sample: { style: 'cards', items: [K('المستفيدون', '12,450', '+18%'), K('البرامج', '34', '+6%'), K('المتطوعون', '860', '+12%'), K('نسبة الإنجاز', '82%', '-3%')] } }),
+        sec('chart', 'توزيع الإنفاق على البرامج', 'أدخل نسبة أو مبلغ كل بند.', { kind: 'donut', sample: { kind: 'donut', unit: '%', data: [{ label: 'الرعاية', value: '35' }, { label: 'الإرشاد', value: '22' }, { label: 'الضيافة', value: '18' }, { label: 'التعليم', value: '12' }, { label: 'الصحة', value: '8' }, { label: 'أخرى', value: '5' }] } }),
+        sec('table', 'تفاصيل البرامج', 'سجّل كل برنامج ومسؤوله وحالته.', { headers: ['البرنامج', 'المسؤول', 'الحالة'], sample: { headers: ['البرنامج', 'المسؤول', 'الحالة'], zebra: true, rows: [['استقبال الحجاج', 'إدارة البرامج', 'مكتمل'], ['هدية المعتمر', 'إدارة الخدمات', 'قيد التنفيذ'], ['التطوع الموسمي', 'الموارد البشرية', 'مكتمل']] } }),
+        sec('timeline', 'محطات الفترة', 'اذكر أهم المحطات مرتبة زمنياً.', { sample: { items: [{ date: 'محرم', title: 'إطلاق الخطة التشغيلية', desc: '', status: 'done' }, { date: 'رمضان', title: 'ذروة موسم العمرة', desc: '', status: 'done' }, { date: 'ذو الحجة', title: 'موسم الحج وتقييم الأثر', desc: '', status: 'active' }] } }),
+        sec('list', 'التوصيات', 'ما توصياتك للمرحلة القادمة؟', { sample: { ordered: true, items: ['توسيع الشراكات مع الجهات الحكومية.', 'رفع كفاءة التشغيل بالتحول الرقمي.', 'قياس الأثر دورياً لكل برنامج.'] } }),
+      ],
+    },
     {
       coverIcon: 'ornament', id: 'annual', name: 'التقرير السنوي المؤسسي', category: 'إدارية', cover: 'hero', palette: 'hadiyah', head: 'bar',
       desc: 'غلاف راقٍ وإنجازات ومؤشرات ورسوم بيانية لعام كامل.', toc: true, closing: true,
@@ -537,5 +566,5 @@
     return r;
   }
 
-  return { CALC_RECIPES, defaultCompare, PALETTES, BLOCKS, TYPES, TEMPLATES, CATEGORIES, DEFAULT_OPTIONS, byId, uid, emptyContent, makeSection, createReport, migrate };
+  return { ECHART_PRESETS, CALC_RECIPES, defaultCompare, PALETTES, BLOCKS, TYPES, TEMPLATES, CATEGORIES, DEFAULT_OPTIONS, byId, uid, emptyContent, makeSection, createReport, migrate };
 });

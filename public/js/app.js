@@ -10,6 +10,7 @@ import { buildGallery } from './gallery.js';
 import { iconButton } from './iconpicker.js';
 import { mountUserChip } from './userchip.js';
 import { shareDialog, STATUS } from './workflow-ui.js';
+import { mountAgentPanel } from './agent-panel.js';
 
 let navTab = 'sections';
 let secFilter = '';
@@ -232,11 +233,11 @@ async function doSave() {
     toast(e.message || 'تعذر الحفظ', { tone: 'err' });
   } finally { b.disabled = false; }
 }
-const fileBase = () => ((store.report.title || 'تقرير').replace(/[\\/:*?"<>|]+/g, ' ').trim() + ' - ' + (store.report.date || new Date().toISOString().slice(0, 10)));
+const fileBase = () => self.RBF.docFileName(store.report.title || 'تقرير');   // «YYYYMMDD العنوان» بتاريخ الحفظ (shared/filename.js)
 
 $('#b-export').onclick = (e) => {
   const item = (ic, label, sub, fn) => ({ icon: ic, label, sub, run: fn });
-  popupMenu(e.currentTarget, [    item('print', 'طباعة / حفظ PDF', 'بجودة عالية وبصيغة A4، وتُحفظ الألوان والخطوط', () => { const t = document.title; document.title = fileBase(); P.printPreview(); setTimeout(() => { document.title = t; }, 1500); }),
+  popupMenu(e.currentTarget, [    item('print', 'طباعة / حفظ PDF', 'بجودة عالية وبصيغة A4، وتُحفظ الألوان والخطوط', () => { const t = document.title; document.title = fileBase(); P.printPreview(document.title); setTimeout(() => { document.title = t; }, 1500); }),
     item('file', 'تنزيل ملف Word ‏(DOCX)', 'ملف قابل للتحرير: عناوين وجداول وصور للرسوم', async () => { try { const m = await import('./docx.js'); await m.exportDocx(store.report, P.config, fileBase(), store.workflow); toast('تم تجهيز ملف Word', { tone: 'ok' }); } catch (err) { toast('تعذر إنشاء ملف Word: ' + err.message, { tone: 'err' }); } }),
     item('layout', 'حفظ كقالب مخصص', 'يعيد استخدام الهيكل والتصميم، ويمكن اعتماده كقالب رسمي', saveAsTemplate),
     'hr',
@@ -263,6 +264,7 @@ const navT = iconBtn('panel', 'إظهار/إخفاء لوحة الأقسام', (
 const viewT = iconBtn('eye', 'إظهار/إخفاء المعاينة', () => { const p = $('#panes'); p.dataset.view = p.dataset.view === 'closed' ? 'open' : 'closed'; viewT.setAttribute('aria-pressed', String(p.dataset.view === 'closed')); setTimeout(P.zoomFit, 50); });
 navT.classList.add('pane-toggle'); viewT.classList.add('pane-toggle');
 $('#editor-actions').prepend(navT, viewT);
+const agentPanel = mountAgentPanel();   // لوحة «الوكيل»: طلب تعديل يطبّقه Hussein
 
 /* ---------- اختصارات لوحة المفاتيح ---------- */
 // حرف المفتاح الفعلي بغضّ النظر عن لغة لوحة المفاتيح (عربي/إنجليزي)
@@ -300,6 +302,10 @@ window.addEventListener('beforeunload', (e) => { if (store.report && store.dirty
       let dirty = false;
       if (d && d.report && d.at > Date.parse(r.updatedAt || 0) && await confirmDialog({ title: 'استعادة المسودة؟', text: 'وجدنا تعديلات غير محفوظة أحدث من النسخة المحفوظة على الخادم.', ok: 'استعادة المسودة', cancel: 'استخدام المحفوظ' })) { report = d.report; dirty = true; }
       enterEditor(report, { serverId: id, dirty, workflow: r.workflow, access: r.access, savedAt: Date.parse(r.updatedAt || 0) || null });
+      // جاء من صفحة التقرير بزر «تعديل»: افتح القسم الذي كان يقرؤه
+      const sid = new URLSearchParams(location.search).get('sid');
+      if (sid && report.sections.some((s) => s.id === sid)) select('section', sid);
+      if (new URLSearchParams(location.search).has('agent')) agentPanel.toggle(true);   // ?agent=1 يفتح لوحة «الوكيل»
     } catch (e) { showView('gallery'); toast(e.message || 'تعذر فتح التقرير', { tone: 'err' }); history.replaceState(null, '', '/'); }
   } else showView('gallery');
 })();

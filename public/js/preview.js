@@ -54,4 +54,4 @@ export function zoomFit() { zoomMode = 'fit'; applyZoom(); }
 function showPage() { if (ui.pageLabel) ui.pageLabel.textContent = `صفحة ${page} من ${pages}`; if (ui.prev) ui.prev.disabled = page <= 1; if (ui.next) ui.next.disabled = page >= pages; }
 export function gotoPage(n) { if (!ready) return; page = Math.max(1, Math.min(pages, n)); frame.contentWindow.postMessage({ type: 'goto', page }, '*'); showPage(); }
 export const pageNow = () => page;
-export function printPreview() { frame.contentWindow.focus(); frame.contentWindow.print(); }
+export function printPreview(name) { if (name) frame.contentDocument.title = name; frame.contentWindow.focus(); frame.contentWindow.print(); }   // عنوان الإطار = اسم ملف PDF المقترح

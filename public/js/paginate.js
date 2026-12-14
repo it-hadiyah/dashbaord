@@ -91,6 +91,27 @@
     const closing = S.querySelector('.closing-src');
     if (closing) { const s = newSheet('closing', S); closing.className = 'clr'; s.appendChild(closing); }
 
+    // الفهرس قبل الترقيم: إن طال عن صفحة واحدة يكمل في صفحات تالية له مباشرة، ثم تُحسب أرقام الصفحات
+    const tocRows = [];
+    if (tocSheet) {
+      const seen = new Set();
+      let sh = tocSheet;
+      sh.body.innerHTML = '<h2 class="toc-h">فهرس المحتويات</h2><ol class="toc-l"></ol>';
+      let ol = sh.body.querySelector('ol');
+      tocItems.filter((t) => !seen.has(t.sid) && seen.add(t.sid)).forEach((t, i) => {
+        const li = document.createElement('li');
+        li.innerHTML = `<span class="tt">${esc(t.title)}</span><i></i><b>${fmtN(0)}</b>`;
+        ol.appendChild(li);
+        if (over(sh.body) && ol.children.length > 1) {
+          ol.removeChild(li);
+          const ns = newSheet('page', S); ns.classList.add('toc'); pagesEl.insertBefore(ns, sh.nextSibling);
+          ns.body.innerHTML = `<ol class="toc-l" start="${i + 1}"></ol>`;
+          sh = ns; ol = ns.body.querySelector('ol'); ol.appendChild(li);
+        }
+        tocRows.push([li, t.sheet]);
+      });
+    }
+
     const all = Array.from(pagesEl.children);
     const pageSheets = all.filter((s) => s.classList.contains('page'));
     all.forEach((s, i) => { s.dataset.page = String(i + 1); s.id = 'pg' + (i + 1); });
@@ -99,11 +120,7 @@
       if (pn) pn.textContent = fmtN(all.indexOf(s) + 1);
       if (pt) pt.textContent = fmtN(all.length);
     });
-    if (tocSheet) {
-      const seen = new Set();
-      const rows = tocItems.filter((t) => !seen.has(t.sid) && seen.add(t.sid)).map((t) => `<li><span class="tt">${esc(t.title)}</span><i></i><b>${fmtN(all.indexOf(t.sheet) + 1)}</b></li>`).join('');
-      tocSheet.body.innerHTML = `<h2 class="toc-h">فهرس المحتويات</h2><ol class="toc-l">${rows}</ol>`;
-    }
+    tocRows.forEach(([li, sheet]) => { li.querySelector('b').textContent = fmtN(all.indexOf(sheet) + 1); });
 
     const pc = document.getElementById('pcount');
     if (pc) pc.textContent = ' · ' + all.length + ' صفحة';

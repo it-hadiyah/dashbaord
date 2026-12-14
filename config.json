@@ -15,6 +15,11 @@
     "website": "",
     "address": ""
   },
+  "agent": {
+    "enabled": true,
+    "command": "C:/Users/h.bukhari/.local/bin/claude.exe",
+    "timeoutMin": 10
+  },
   "auth": {
     "mode": "ad",
     "domain": "hadiyah.org.sa",

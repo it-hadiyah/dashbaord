@@ -147,7 +147,8 @@ function tableEditor(s) {
       el('div', { class: 'btns' }, importButton(s), btn('إضافة صف', { icon: 'plus', cls: 'sm ghost', onclick: () => { upd(s.id, null, (x) => x.content.rows.push(Array(x.content.headers.length).fill('')), 'structure'); draw(); } }),
         btn('إضافة عمود', { icon: 'plus', cls: 'sm ghost', onclick: () => { upd(s.id, null, (x) => { x.content.headers.push(''); x.content.rows.forEach((r) => r.push('')); }, 'structure'); draw(); } }),
         el('label', { class: 'chk' }, el('input', { type: 'checkbox', checked: c.zebra !== false, onchange: (e) => upd(s.id, null, (x) => { x.content.zebra = e.target.checked; }) }), 'تظليل الصفوف بالتناوب'),
-        el('label', { class: 'chk', title: 'يلوّن الخلايا الرقمية حسب قيمتها (الأعلى أغمق)' }, el('input', { type: 'checkbox', checked: !!c.heat, onchange: (e) => upd(s.id, null, (x) => { x.content.heat = e.target.checked; }) }), 'خريطة حرارية (تلوين الأرقام)')),
+        el('label', { class: 'chk', title: 'يلوّن الخلايا الرقمية حسب قيمتها (الأعلى أغمق)' }, el('input', { type: 'checkbox', checked: !!c.heat, onchange: (e) => upd(s.id, null, (x) => { x.content.heat = e.target.checked; }) }), 'خريطة حرارية (تلوين الأرقام)'),
+        el('label', { class: 'chk', title: 'الرقم الموجب (+) بالأخضر الداكن والسالب (−) بالأحمر الداكن، وكل الأرقام عريضة' }, el('input', { type: 'checkbox', checked: !!c.signs, onchange: (e) => upd(s.id, null, (x) => { x.content.signs = e.target.checked; }) }), 'تلوين الموجب والسالب')),
       el('p', { class: 'tip' }, 'انسخ جدولاً من Excel والصقه في أي خلية وسيتوزع تلقائياً.'));
   };
   draw();
@@ -378,6 +379,21 @@ function compareEditor(s) {
   return wrap;
 }
 
+function echartEditor(s) {
+  const err = el('p', { class: 'ec-msg', role: 'status', 'aria-live': 'polite' });
+  const check = (v) => { const p = String(v).trim() ? RBR.parseEchart({ option: v }) : { err: '' }; err.textContent = p.err || (String(v).trim() ? 'JSON صالح ✓' : ''); err.className = 'ec-msg ' + (p.err ? 'bad' : 'ok'); ta.setAttribute('aria-invalid', p.err ? 'true' : 'false'); return !p.err; };
+  // يُحفظ الإعداد فقط عندما يكون JSON صالحاً، فلا يرفض الخادم حفظ التقرير كله أثناء الكتابة
+  const ta = el('textarea', { class: 'ec-json', rows: 16, dir: 'ltr', spellcheck: 'false', 'aria-label': 'إعداد ECharts بصيغة JSON', oninput: (e) => { if (check(e.target.value)) upd(s.id, 'ec', (x) => { x.content.option = e.target.value; }); } }, s.content.option || '');
+  const setOpt = (txt) => { ta.value = txt; check(txt); upd(s.id, null, (x) => { x.content.option = txt; }, 'structure'); };
+  const presetBtns = T.ECHART_PRESETS.map((p) => btn(p.name, { cls: 'sm ghost', title: p.desc, onclick: async () => { if (String(ta.value).trim() && !(await confirmDialog({ title: 'استبدال الإعداد؟', text: 'سيُستبدل إعداد الرسم الحالي بقالب «' + p.name + '» بقيم فارغة.' }))) return; setOpt(p.option()); if (p.hint) toast(p.hint); } }));
+  check(ta.value);
+  return el('div', {},
+    field('ابدأ من قالب (بيانات فارغة تملؤها)', el('div', { class: 'btns' }, ...presetBtns)),
+    field('إعداد الرسم (ECharts option بصيغة JSON)', ta, 'JSON فقط: البيانات داخل الإعداد، بلا دوال. الألوان تأتي من سمة التقرير فلا تحددها.'), err,
+    field('ارتفاع الرسم (px)', textInput(s.content.height || '360', (v) => upd(s.id, 'eh', (x) => { x.content.height = v; }), { ph: '360', inputmode: 'numeric' })),
+    el('p', { class: 'tip', html: 'أمثلة لكل أنواع الرسوم: <a href="https://echarts.apache.org/examples/en/index.html" target="_blank" rel="noopener">معرض ECharts</a> — انسخ جزء option واستبدل الدوال بنصوص قوالب مثل "{b}: {c}".' }));
+}
+
 function calloutEditor(s) {
   return el('div', {}, field('نوع الملاحظة', segmented([['info', 'معلومة'], ['success', 'إيجابية'], ['warn', 'تنبيه']], s.content.tone, (v) => upd(s.id, null, (x) => { x.content.tone = v; }), 'نوع الملاحظة')),
     field('النص', el('textarea', { rows: 4, oninput: (e) => upd(s.id, 'co', (x) => { x.content.text = e.target.value; }), 'aria-label': 'نص الملاحظة' }, s.content.text || '')));
@@ -387,7 +403,7 @@ function calloutEditor(s) {
 export function sectionEditor(s) {
   const body = {
     text: () => richText(s), list: () => listEditor(s), table: () => tableEditor(s), kpi: () => kpiEditor(s), chart: () => chartEditor(s),
-    progress: () => progressEditor(s), gantt: () => ganttEditor(s), calc: () => calcEditor(s), compare: () => compareEditor(s), timeline: () => timelineEditor(s), image: () => imageEditor(s), callout: () => calloutEditor(s),
+    progress: () => progressEditor(s), gantt: () => ganttEditor(s), calc: () => calcEditor(s), compare: () => compareEditor(s), timeline: () => timelineEditor(s), image: () => imageEditor(s), callout: () => calloutEditor(s), echart: () => echartEditor(s),
     pagebreak: () => el('div', { class: 'empty-note' }, 'سيبدأ المحتوى بعد هذا الفاصل في صفحة جديدة.'),
   }[s.type]();
   const info = T.BLOCKS[s.type];
@@ -397,6 +413,8 @@ export function sectionEditor(s) {
     s.type === 'pagebreak' ? null : field('عنوان القسم', textInput(s.title, (v) => { upd(s.id, 'title', (x) => { x.title = v; }, 'titles'); const h = document.querySelector('.ed-head h2'); if (h) h.textContent = v || info.name; }, { ph: 'مثال: ' + info.name })),
     body,
     ['pagebreak', 'text', 'callout'].includes(s.type) ? null : el('div', { class: 'two' }, field('مصدر البيانات (اختياري)', textInput(s.source || '', (v) => upd(s.id, 'src', (x) => { x.source = v; }), { ph: 'مثال: النظام المالي' })), field('آخر تحديث للأرقام', textInput(s.asOf || '', (v) => upd(s.id, 'asof', (x) => { x.asOf = v; }), { type: 'date' }))),
+    ['chart', 'echart', 'table', 'compare'].includes(s.type) ? field('التعليق العلمي (اختياري)', el('textarea', { rows: 4, 'aria-label': 'التعليق العلمي', placeholder: 'ماذا يعرض الشكل، وماذا يقيس كل محور ووحدته، والفترة وعدد الحالات، وكيف يُقرأ.', oninput: (e) => upd(s.id, 'cap', (x) => { x.caption = e.target.value; }) }, s.caption || ''),
+      'يُرقَّم تلقائياً («شكل ١» تحت الرسم، «جدول ١» فوق الجدول) كما في الأوراق العلمية.') : null,
     s.type === 'pagebreak' ? null : field('أيقونة بجانب العنوان (اختياري)', iconButton(s.icon || '', (v) => upd(s.id, null, (x) => { x.icon = v; }), { title: 'اختيار أيقونة للقسم', dialogTitle: 'أيقونة القسم' }), 'تظهر بجوار عنوان القسم في التقرير.'),
     s.type === 'pagebreak' ? null : field('عرض القسم في الصفحة', segmented([['full', 'عرض كامل'], ['half', 'نصف العرض']], s.width, (v) => upd(s.id, null, (x) => { x.width = v; }, 'structure'), 'عرض القسم'), 'القسمان المتجاوران بنصف العرض يُعرضان جنباً إلى جنب.'));
 }

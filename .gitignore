@@ -5,3 +5,7 @@ reports/*.tmp
 data/
 decks/*.json
 decks/*.tmp
+cloudflare/.wrangler/
+__pycache__/
+cloudflare/.baseline/
+public/evidence/

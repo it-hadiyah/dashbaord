@@ -1,6 +1,6 @@
 // تصدير العرض إلى PowerPoint (PPTX) بعناصر أصلية قابلة للتعديل (نصوص، جداول، أشكال)، وإلى صور PNG
 // ملاحظة: الرسوم البيانية تُدرَج كصور عالية الدقة لأن الرسوم الأصلية تتطلب مصنّفات Excel مضمَّنة.
-import { zip, chartCss, loadImg, toPng } from './docx.js';
+import { zip, chartCss, loadImg, toPng, echartPng } from './docx.js';
 import { getIndicatorMap } from './indicators-cache.js';
 
 const RBR = window.RBR, RBC = window.RBC, RBD = window.RBD, RBT = window.RBT;
@@ -103,6 +103,12 @@ async function blockShapes(c, blk, area) {
         out.push(pic(c, addMedia(c, im.bytes, 'png'), { x, y, w: f.w, h: f.h, name: 'رسم بياني' }));
         out.push(box(c, { x: x + w * 0.58, y, w: w * 0.42, h, anchor: 'ctr', name: 'دليل الرسم', text: rows.map((d) => P(c, `${d.label}: ${d.value}${ct.unit ? ' ' + ct.unit : ''}  (${Math.round(RBR.num(d.value) / tot * 100)}%)`, { sz: 18, bullet: true, bulColor: c.x, spc: 8 })).join('') }));
       } else out.push(pic(c, addMedia(c, im.bytes, 'png'), { x: x + (w - f.w) / 2, y, w: f.w, h: f.h, name: 'رسم بياني' }));
+      break;
+    }
+    case 'echart': {
+      const im = await echartPng(ct, { width: 680, theme: c.ecTheme, map: c.map }); if (!im) break;
+      const f = fit(im.w, im.h, w, h);
+      out.push(pic(c, addMedia(c, im.bytes, 'png'), { x: x + (w - f.w) / 2, y, w: f.w, h: f.h, name: 'رسم بياني' }));
       break;
     }
     case 'progress': {
@@ -302,6 +308,7 @@ export async function buildPptx(deck, cfg) {
   const rt = RBD.RATIOS[deck.ratio] || RBD.RATIOS['16:9'], sw = rt.w, sh = rt.h;
   const pal = RBT.PALETTES[deck.palette] || RBT.PALETTES.hadiyah;
   const base = { a: hex(pal.a), d: hex(pal.d), s: hex(pal.s), x: hex(pal.x), map: deck.options && deck.options.arabicDigits ? (t) => t.replace(/[0-9]/g, (n) => '٠١٢٣٤٥٦٧٨٩'[n]) : (t) => t };
+  base.ecTheme = RBR.makeRenderer({ palette: deck.palette, template: 'blank', options: {} }).ecTheme();
   const logos = {};
   try { if (cfg.logoLight) logos.light = await fetchPng(cfg.logoLight); } catch (e) { /* بدون شعار */ }
   try { if (cfg.logo) logos.dark = await fetchPng(cfg.logo); } catch (e) { /* بدون شعار */ }
@@ -352,7 +359,7 @@ export async function buildPptx(deck, cfg) {
 }
 
 const download = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); };
-const safeName = (t) => String(t || 'presentation').replace(/[\\/:*?"<>|]+/g, '-').trim().slice(0, 80) || 'presentation';
+const safeName = (t) => self.RBF.docFileName(t || 'عرض تقديمي');   // «YYYYMMDD العنوان» (shared/filename.js)
 
 export async function exportPptx(deck, cfg) { download(await buildPptx(deck, cfg), safeName(deck.title) + '.pptx'); }
 

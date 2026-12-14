@@ -15,7 +15,7 @@
     closing: { name: 'ختام', bg: 'brand' },
   };
   const BGS = { light: 'أبيض', tint: 'فاتح ملوّن', dark: 'داكن', brand: 'هوية الجمعية' };
-  const BLOCK_TYPES = ['kpi', 'chart', 'table', 'compare', 'calc', 'progress', 'timeline', 'gantt', 'image', 'callout'];
+  const BLOCK_TYPES = ['kpi', 'chart', 'echart', 'table', 'compare', 'calc', 'progress', 'timeline', 'gantt', 'image', 'callout'];
   const uid = T.uid;
   const esc = R.escRaw;
 
@@ -125,7 +125,7 @@
 ${css}
 <style>@page{size:${(RATIOS[deck.ratio] || RATIOS['16:9']).w}px ${(RATIOS[deck.ratio] || RATIOS['16:9']).h}px;margin:0}${printOk ? '' : '@media print{body{display:none}}'}</style>
 </head>
-<body class="deck-view rpt ${deck.ratio === '4:3' ? 'r43' : 'r169'}" style="${rootStyle(deck)}" data-did="${esc(ctx.id || '')}" data-rid="${ctx.wf ? esc(ctx.id || '') : ''}" data-kind="deck">
+<body class="deck-view rpt ${deck.ratio === '4:3' ? 'r43' : 'r169'}" style="${rootStyle(deck)}" data-did="${esc(ctx.id || '')}" data-rid="${ctx.wf ? esc(ctx.id || '') : ''}" data-kind="deck" data-doc-title="${esc(deck.title || 'عرض تقديمي')}">
 <div class="dv-bar noprint">
   <strong>${esc(deck.title || 'عرض تقديمي')}</strong><span id="vb-status" class="chip-status"></span>
   <span class="dv-actions" id="vb-actions">${ctx.actions || ''}<button type="button" id="dv-present" class="btn primary">عرض بملء الشاشة</button>${printOk ? '<button type="button" class="btn" onclick="window.print()">طباعة / PDF</button>' : ''}</span>
@@ -133,6 +133,7 @@ ${css}
 <div class="dv-stage" id="dv-stage">${slides}</div>
 <div class="dv-pres" id="dv-pres" hidden><div class="dp-view" id="dp-view"></div><div class="dp-ctl noprint"><button type="button" id="dp-prev" aria-label="السابقة">›</button><span id="dp-n"></span><button type="button" id="dp-next" aria-label="التالية">‹</button><button type="button" id="dp-notes">ملاحظات</button><button type="button" id="dp-exit">خروج</button></div><div class="dp-notes" id="dp-nt" hidden></div></div>
 <script>window.__NOTES=${notes.replace(/</g, '\\u003c')};window.__ALLOW_PRINT=${printOk};</script>
+<script src="${base}/shared/filename.js"></script>
 <script src="${base}/js/deck-present.js"></script>
 ${ctx.wf ? '<script src="/js/guard.js"></script><script type="module" src="/js/viewbar.js"></script><div id="toasts" class="toasts"></div>' : ''}
 </body>
