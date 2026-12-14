@@ -1,0 +1,6 @@
+{
+  "extraKnownMarketplaces": {
+    "hadiyah": { "source": { "source": "github", "repo": "OsamuB/hadiyah-agents" } }
+  },
+  "enabledPlugins": { "hadiyah@hadiyah": true }
+}
